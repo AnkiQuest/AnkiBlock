@@ -1,5 +1,13 @@
 # AnkiBlock
 
+> **AnkiQuest's fork of [TrimeraDev/AnkiBlock](https://github.com/TrimeraDev/AnkiBlock).**
+> It installs beside upstream's app as `org.ankiquest.ankiblock` and works with
+> [AnkiQuest](https://github.com/AnkiQuest) as well as AnkiDroid: when both are
+> installed, you choose which one AnkiBlock reads cards from. Each app's
+> signing key is checked before AnkiBlock calls its provider. AnkiQuest's
+> additions are AGPL-3.0-or-later; upstream's code stays MIT (see
+> [License](#license)).
+
 **Study first. Unlock freedom.**
 
 AnkiBlock blocks distracting Android apps and websites until you complete your Anki cards in [AnkiDroid](https://play.google.com/store/apps/details?id=com.ichi2.anki). Your flashcards stay in AnkiDroid — AnkiBlock reads your real study progress locally and enforces the gate.
@@ -70,6 +78,8 @@ Please do not commit signing keys, keystores, or other secrets.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). AnkiQuest's additions in this fork are
+AGPL-3.0-or-later; files that carry an `SPDX-License-Identifier` header are
+under that licence.
 
 Copyright (c) 2026 Simon & Vincent UG (haftungsbeschränkt).

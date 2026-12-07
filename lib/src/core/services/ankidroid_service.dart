@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'flashcard_app.dart';
 import 'study_scope_service.dart';
 
 /// A single deck as exposed by AnkiDroid's ContentProvider, with the live
@@ -42,7 +43,7 @@ class AnkiDroidDeck {
       );
 }
 
-/// Thrown when AnkiDroid isn't installed or the permission isn't granted.
+/// Thrown when no flashcard app is usable or the permission isn't granted.
 class AnkiDroidUnavailable implements Exception {
   final String message;
   AnkiDroidUnavailable(this.message);
@@ -158,14 +159,50 @@ class AnkiDroidService {
     );
   }
 
-  /// Convenience: are we ready to talk to AnkiDroid right now?
+  /// Which flashcard app (AnkiDroid or AnkiQuest) is in use, or why none is.
+  Future<FlashcardAppState> getFlashcardApp() async {
+    if (!_isSupportedPlatform) return FlashcardAppState.none;
+    try {
+      final r = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getFlashcardApp',
+      );
+      return FlashcardAppState.fromMap(r);
+    } catch (_) {
+      return FlashcardAppState.none;
+    }
+  }
+
+  /// Uses [app] from now on. The native side pins the app's signing
+  /// certificate; `false` means it is no longer installed or failed the check.
+  Future<bool> chooseFlashcardApp(FlashcardAppOption app) async {
+    if (!_isSupportedPlatform) return false;
+    try {
+      final r = await _channel.invokeMethod<bool>(
+        'chooseFlashcardApp',
+        {'app': app.key},
+      );
+      return r ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Convenience: are we ready to talk to the flashcard app right now?
   Future<AnkiDroidStatus> getStatus() async {
-    final installed = await isInstalled();
-    if (!installed) {
-      return const AnkiDroidStatus(installed: false, permissionGranted: false);
+    final app = await getFlashcardApp();
+    if (app.phase != FlashcardAppPhase.ready) {
+      return AnkiDroidStatus(
+        installed: false,
+        permissionGranted: false,
+        app: app,
+      );
     }
     final granted = await hasPermission();
-    return AnkiDroidStatus(installed: true, permissionGranted: granted);
+    return AnkiDroidStatus(
+      installed: true,
+      permissionGranted: granted,
+      app: app,
+    );
   }
 
   Exception _mapException(PlatformException e) {
@@ -177,14 +214,26 @@ class AnkiDroidService {
 }
 
 class AnkiDroidStatus {
+  /// A verified flashcard app is chosen.
   final bool installed;
   final bool permissionGranted;
+
+  /// Which flashcard app is in use, or why none is.
+  final FlashcardAppState app;
+
   const AnkiDroidStatus({
     required this.installed,
     required this.permissionGranted,
+    this.app = FlashcardAppState.none,
   });
 
   bool get isReady => installed && permissionGranted;
+
+  /// Apps are installed but the user has not picked one yet.
+  bool get needsChoice => app.needsChoice;
+
+  /// Name of the app in use: AnkiDroid or AnkiQuest.
+  String get appLabel => app.label;
 }
 
 /// Aggregated study counts across one or more AnkiDroid decks.

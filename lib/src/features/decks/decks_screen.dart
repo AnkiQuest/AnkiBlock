@@ -38,11 +38,14 @@ class DecksScreen extends ConsumerWidget {
         data: (status) {
           if (!status.isReady) {
             return _ConfigureAnkiDroidCta(
-              message: status.installed
-                  ? 'AnkiBlock does not have access to your AnkiDroid '
-                      'collection yet.'
-                  : 'AnkiDroid is not installed. AnkiBlock uses AnkiDroid '
-                      'to read your cards.',
+              message: status.needsChoice
+                  ? 'Choose AnkiDroid or AnkiQuest so AnkiBlock can read '
+                      'your cards.'
+                  : status.installed
+                      ? 'AnkiBlock does not have access to your '
+                          '${status.appLabel} collection yet.'
+                      : 'AnkiDroid is not installed. AnkiBlock uses AnkiDroid '
+                          'to read your cards.',
             );
           }
           return decksAsync.when(

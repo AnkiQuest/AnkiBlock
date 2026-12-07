@@ -1,4 +1,4 @@
-package com.anki.ankiblock
+package org.ankiquest.ankiblock
 
 import android.content.ComponentName
 import android.content.Context

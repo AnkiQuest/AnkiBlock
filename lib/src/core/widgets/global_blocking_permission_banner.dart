@@ -70,9 +70,11 @@ class _SetupIssue {
     }
     if (anki != null && !anki.isReady) {
       return _SetupIssue(
-        message: !anki.installed
-            ? 'AnkiDroid is not installed. Connect it to study and unlock apps and sites.'
-            : 'AnkiDroid access not granted. Connect your collection to track cards.',
+        message: anki.needsChoice
+            ? 'Choose AnkiDroid or AnkiQuest to study and unlock apps and sites.'
+            : !anki.installed
+                ? 'AnkiDroid is not installed. Connect it to study and unlock apps and sites.'
+                : '${anki.appLabel} access not granted. Connect your collection to track cards.',
         fixRoute: '/ankidroid',
       );
     }
