@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Builds and tests the app on every pull request and on master.
+# The jobs are AnkiQuest/Infra's shared android-ci workflow.
+name: ankiquest CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its run; pushes to master and merge
+# queue entries each keep theirs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Whether anything besides documentation changed; a docs-only change skips
+  # the build.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # code-changed lists the pull request's files
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+    steps:
+      - id: changed
+        uses: AnkiQuest/Infra/.github/actions/code-changed@master
+
+  ci:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: AnkiQuest/Infra/.github/workflows/android-ci.yml@master
+    with:
+      build: flutter
