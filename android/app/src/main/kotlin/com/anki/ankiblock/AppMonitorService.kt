@@ -71,8 +71,6 @@ object AppMonitorService {
     @Volatile
     var lastEventMs: Long = 0L
 
-    const val ANKIDROID_PACKAGE = "com.ichi2.anki"
-
     const val KEY_UNLOCK_DURATION_MS = "unlock_duration_ms"
     const val KEY_BYPASS_SECONDS = "bypass_seconds"
     const val KEY_IS_ENABLED = "blocking_enabled"

@@ -8,8 +8,10 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- AnkiDroid ContentProvider integration. Lets us read decks / cards
          and submit reviews so AnkiDroid (and AnkiWeb sync via AnkiDroid)
-         stays the single source of truth for scheduling. -->
+         stays the single source of truth for scheduling. AnkiQuest serves
+         the same provider under its own authority and permission. -->
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
+    <uses-permission android:name="org.ankiquest.ankidroid.permission.READ_WRITE_DATABASE" />
     <application
         android:label="@string/app_name"
         android:name="${applicationName}"
@@ -78,10 +80,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- Required on Android 11+ so we can detect whether AnkiDroid is
-             installed via PackageManager. -->
+        <!-- Required on Android 11+ so we can detect whether AnkiDroid or
+             AnkiQuest is installed via PackageManager. -->
         <package android:name="com.ichi2.anki" />
+        <package android:name="org.ankiquest.ankidroid" />
         <provider android:authorities="com.ichi2.anki.flashcards" />
+        <provider android:authorities="org.ankiquest.ankidroid.flashcards" />
         <!-- Required on Android 11+ to discover installed browsers for
              website blocking (supported list + unsupported-browser option). -->
         <intent>

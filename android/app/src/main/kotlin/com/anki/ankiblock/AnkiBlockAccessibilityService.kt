@@ -70,6 +70,10 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
     private lateinit var gateOverlay: GateOverlayManager
     private var ankiApi: AnkiDroidApi? = null
 
+    /** Package of the chosen flashcard app (AnkiDroid or AnkiQuest). */
+    private val ankiPackage: String
+        get() = ankiApi?.packageName() ?: FlashcardApp.DEFAULT.packageName
+
     private var currentForegroundPackage: String? = null
     private var lastEventDiagnosticsMs = 0L
     private val keyTrackers = mutableMapOf<String, AnkiDroidApi.KeyTracker>()
@@ -113,7 +117,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         override fun run() {
             if (!studyTrackingActive) return
             if (!AppMonitorService.hasDelegatedSession(prefs)) return
-            if (currentForegroundPackage != AppMonitorService.ANKIDROID_PACKAGE) return
+            if (currentForegroundPackage != ankiPackage) return
             try {
                 tickStudyProgress()
             } catch (e: Throwable) {
@@ -127,7 +131,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(studySafetyTickRunnable)
         if (studyTrackingActive &&
             AppMonitorService.hasDelegatedSession(prefs) &&
-            currentForegroundPackage == AppMonitorService.ANKIDROID_PACKAGE
+            currentForegroundPackage == ankiPackage
         ) {
             handler.postDelayed(studySafetyTickRunnable, STUDY_SAFETY_TICK_MS)
         }
@@ -176,7 +180,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         }
         Log.i(TAG, "AccessibilityService connected")
         if (AppMonitorService.hasDelegatedSession(prefs) ||
-            currentForegroundPackage == AppMonitorService.ANKIDROID_PACKAGE
+            currentForegroundPackage == ankiPackage
         ) {
             ensureStudyTrackingActive()
         }
@@ -209,7 +213,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             val allowBrowser = BrowserUrlDetector.isSupportedBrowser(pkg) &&
                 AppMonitorService.hasWebsiteRules(prefs)
-            if (pkg != AppMonitorService.ANKIDROID_PACKAGE && !allowBrowser) {
+            if (pkg != ankiPackage && !allowBrowser) {
                 return
             }
         }
@@ -237,20 +241,20 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             ensureStudyDayRollover()
         }
 
-        if (pkg == AppMonitorService.ANKIDROID_PACKAGE ||
+        if (pkg == ankiPackage ||
             AppMonitorService.hasDelegatedSession(prefs)
         ) {
             ensureStudyTrackingActive()
             // AnkiDroid's Reviewer writes the collection DB directly and does
             // not call ContentResolver.notifyChange. Each card flip / ease
             // button emits WINDOW_CONTENT_CHANGED — that is our review signal.
-            if (pkg == AppMonitorService.ANKIDROID_PACKAGE) {
+            if (pkg == ankiPackage) {
                 scheduleStudyTick()
                 armStudySafetyTick()
             } else {
                 cancelStudySafetyTick()
             }
-        } else if (studyTrackingActive && previous == AppMonitorService.ANKIDROID_PACKAGE) {
+        } else if (studyTrackingActive && previous == ankiPackage) {
             // Left Anki — one more progress check, then tear down tracking soon.
             cancelStudySafetyTick()
             scheduleStudyTick()
@@ -383,10 +387,10 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
 
     private fun maybeStopStudyTracking() {
         if (AppMonitorService.hasDelegatedSession(prefs)) return
-        if (currentForegroundPackage == AppMonitorService.ANKIDROID_PACKAGE) return
+        if (currentForegroundPackage == ankiPackage) return
         // Keep passive trackers consolidating briefly after leaving Anki.
         handler.postDelayed({
-            if (currentForegroundPackage != AppMonitorService.ANKIDROID_PACKAGE &&
+            if (currentForegroundPackage != ankiPackage &&
                 !AppMonitorService.hasDelegatedSession(prefs)
             ) {
                 stopStudyTracking()
@@ -409,14 +413,19 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
 
     private fun registerAnkiObserver() {
         if (contentObserverRegistered) return
+
+        // No usable flashcard app: nothing to observe.
+        val api = ankiApi ?: return
+        val cardsUri = api.cardsUri() ?: return
+        val scheduleUri = api.scheduleUri() ?: return
         try {
             contentResolver.registerContentObserver(
-                AnkiDroidApi.CARDS_URI,
+                cardsUri,
                 true,
                 ankiContentObserver,
             )
             contentResolver.registerContentObserver(
-                AnkiDroidApi.SCHEDULE_URI,
+                scheduleUri,
                 true,
                 ankiContentObserver,
             )
@@ -443,7 +452,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             checkDelegatedProgress(foreground)
         } else {
             checkPassiveStudy(foreground)
-            if (foreground != AppMonitorService.ANKIDROID_PACKAGE) {
+            if (foreground != ankiPackage) {
                 maybeStopStudyTracking()
             }
         }
@@ -520,7 +529,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         // Progress notif is tied to an in-flight session; the unlock timer notif
         // (separate id) takes over when the goal is actually reached.
         UnlockNotificationManager.clearProgress(this)
-        if (currentForegroundPackage != AppMonitorService.ANKIDROID_PACKAGE) {
+        if (currentForegroundPackage != ankiPackage) {
             stopStudyTracking()
         }
     }
@@ -544,7 +553,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun checkPassiveStudy(foreground: String?) {
-        if (foreground != AppMonitorService.ANKIDROID_PACKAGE) {
+        if (foreground != ankiPackage) {
             if (lastPassiveWatching) {
                 consolidatePassiveTrackers()
                 lastPassiveWatching = false
@@ -756,7 +765,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             if (startedAt > 0 &&
                 System.currentTimeMillis() - startedAt < 60_000
             ) {
-                activePkg = AppMonitorService.ANKIDROID_PACKAGE
+                activePkg = ankiPackage
             }
         }
         if (activePkg == null) return
@@ -773,7 +782,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             return
         }
 
-        val inAnki = activePkg == AppMonitorService.ANKIDROID_PACKAGE
+        val inAnki = activePkg == ankiPackage
 
         // Restore per-card trackers after a service/process kill so already-
         // credited reviews survive (otherwise progress stalls at the last

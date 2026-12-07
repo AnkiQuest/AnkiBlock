@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/di/providers.dart';
 import '../../core/services/ankidroid_service.dart';
+import '../../core/services/flashcard_app.dart';
 import '../../core/theme/app_theme.dart';
 
 /// Connection page for the AnkiDroid bridge.
@@ -21,7 +22,7 @@ class AnkiDroidScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AnkiDroid sync'),
+        title: const Text('AnkiDroid & AnkiQuest sync'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
@@ -64,7 +65,18 @@ class _Body extends ConsumerWidget {
       children: [
         const _SectionHeader(label: 'Connection'),
         _StatusTile(status: status),
-        if (!status.installed) ...[
+        if (status.app.canChoose) ...[
+          const _SectionHeader(label: 'Flashcard app'),
+          for (final option in status.app.candidates)
+            _AppOptionTile(
+              option: option,
+              selected: status.app.app == option,
+              onTap: () => _choose(context, ref, option),
+            ),
+        ],
+        if (status.needsChoice) ...[
+          // Nothing to install or grant until the user picks an app.
+        ] else if (!status.installed) ...[
           ListTile(
             leading: const Icon(Icons.download_outlined),
             title: const Text('Install AnkiDroid'),
@@ -77,26 +89,27 @@ class _Body extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.lock_open),
             title: const Text('Grant database access'),
-            subtitle: const Text(
-              'AnkiBlock needs the AnkiDroid READ_WRITE_DATABASE permission '
-              'to read your decks and due counts.',
+            subtitle: Text(
+              'AnkiBlock needs the ${status.appLabel} READ_WRITE_DATABASE '
+              'permission to read your decks and due counts.',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _grant(context, ref),
           ),
           ListTile(
             leading: const Icon(Icons.open_in_new),
-            title: const Text('Open AnkiDroid'),
-            subtitle: const Text(
-              'If the permission dialog never appears, open AnkiDroid once '
-              'to initialize its database, then come back.',
+            title: Text('Open ${status.appLabel}'),
+            subtitle: Text(
+              'If the permission dialog never appears, open '
+              '${status.appLabel} once to initialize its database, then come '
+              'back.',
             ),
             onTap: () => ref.read(ankiDroidServiceProvider).openAnkiDroid(),
           ),
         ] else ...[
           ListTile(
             leading: const Icon(Icons.open_in_new),
-            title: const Text('Open AnkiDroid'),
+            title: Text('Open ${status.appLabel}'),
             subtitle: const Text(
               'Study cards, add decks, edit notes, and sync with AnkiWeb.',
             ),
@@ -104,19 +117,40 @@ class _Body extends ConsumerWidget {
           ),
         ],
         const Divider(),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           child: Text(
             'How it works\n\n'
-            'AnkiBlock talks to AnkiDroid via its public ContentProvider. '
-            'All studying happens in AnkiDroid — AnkiBlock reads your due '
-            'counts and opens the native reviewer when you tap Study or hit '
-            'a blocked-app gate.',
-            style: TextStyle(color: AppTheme.onSurfaceVariant),
+            'AnkiBlock talks to ${status.appLabel} via its public '
+            'ContentProvider. All studying happens in ${status.appLabel} '
+            '— AnkiBlock reads your due counts and opens the native '
+            'reviewer when you tap Study or hit a blocked-app gate.',
+            style: const TextStyle(color: AppTheme.onSurfaceVariant),
           ),
         ),
       ],
     );
+  }
+
+  /// Switches to [option], then asks for its database permission if needed.
+  Future<void> _choose(
+    BuildContext context,
+    WidgetRef ref,
+    FlashcardAppOption option,
+  ) async {
+    final service = ref.read(ankiDroidServiceProvider);
+    final ok = await service.chooseFlashcardApp(option);
+    ref.invalidate(ankiDroidStatusProvider);
+    ref.invalidate(ankiDroidDecksProvider);
+    ref.invalidate(studyCountsProvider);
+    if (!context.mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${option.label} could not be verified.')),
+      );
+      return;
+    }
+    await _grant(context, ref);
   }
 
   Future<void> _grant(BuildContext context, WidgetRef ref) async {
@@ -128,7 +162,7 @@ class _Body extends ConsumerWidget {
         SnackBar(
           content: Text(
             granted
-                ? 'Connected to AnkiDroid.'
+                ? 'Connected.'
                 : 'Permission denied. You can grant it later in Android settings.',
           ),
         ),
@@ -152,6 +186,21 @@ class _StatusTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (icon, color, title, subtitle) = switch (status) {
+      AnkiDroidStatus(needsChoice: true) => (
+        Icons.help_outline,
+        AppTheme.warning,
+        'Choose a flashcard app',
+        'Pick AnkiDroid or AnkiQuest below to connect AnkiBlock.',
+      ),
+      AnkiDroidStatus(
+        app: FlashcardAppState(phase: FlashcardAppPhase.unverified),
+      ) => (
+        Icons.gpp_maybe_outlined,
+        AppTheme.warning,
+        'AnkiDroid could not be verified',
+        'The app answering for AnkiDroid is not signed with its release key, '
+            'so AnkiBlock does not use it.',
+      ),
       AnkiDroidStatus(installed: false) => (
         Icons.cancel_outlined,
         AppTheme.onSurfaceVariant,
@@ -162,13 +211,15 @@ class _StatusTile extends ConsumerWidget {
         Icons.lock_outline,
         AppTheme.warning,
         'Permission required',
-        'AnkiDroid is installed but has not granted us database access yet.',
+        '${status.appLabel} is installed but has not granted us database '
+            'access yet.',
       ),
       AnkiDroidStatus(installed: true, permissionGranted: true) => (
         Icons.check_circle_outline,
         AppTheme.success,
         'Connected',
-        'AnkiBlock can read your decks and open the AnkiDroid reviewer.',
+        'AnkiBlock can read your decks and open the ${status.appLabel} '
+            'reviewer.',
       ),
     };
     return ListTile(
@@ -184,6 +235,30 @@ class _StatusTile extends ConsumerWidget {
           ref.invalidate(studyCountsProvider);
         },
       ),
+    );
+  }
+}
+
+/// One installed flashcard app the user can pick.
+class _AppOptionTile extends StatelessWidget {
+  final FlashcardAppOption option;
+  final bool selected;
+  final VoidCallback onTap;
+  const _AppOptionTile({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: selected ? AppTheme.accent : AppTheme.onSurfaceVariant,
+      ),
+      title: Text(option.label),
+      onTap: onTap,
     );
   }
 }

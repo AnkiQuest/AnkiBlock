@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +19,9 @@ import org.json.JSONArray
  *   - open AnkiDroid's native reviewer,
  *   - poll schedule snapshots to track delegated-study progress.
  *
+ * It talks to AnkiDroid or AnkiQuest, whichever [FlashcardAppResolver] picks:
+ * the user's choice, checked against the app's signing key before every call.
+ *
  * URIs / column names mirror `com.ichi2.anki.api.FlashCardsContract` — we
  * hard-code them rather than pulling in the AnkiDroid API AAR so the build
  * stays free of an extra Maven dependency.
@@ -27,16 +31,59 @@ class AnkiDroidApi(private val context: Context) {
     private val activity: Activity?
         get() = context as? Activity
 
-    companion object {
-        const val PACKAGE_NAME = "com.ichi2.anki"
-        const val AUTHORITY = "com.ichi2.anki.flashcards"
-        const val PERMISSION = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
-        const val PERMISSION_REQUEST_CODE = 7710
+    private val installed = AndroidInstalledApps(context)
+    private val apps = FlashcardAppResolver(installed, PrefsPinStore(context), appBuild(context))
 
-        private val AUTHORITY_URI: Uri = Uri.parse("content://$AUTHORITY")
-        val DECKS_URI: Uri = Uri.withAppendedPath(AUTHORITY_URI, "decks")
-        val SCHEDULE_URI: Uri = Uri.withAppendedPath(AUTHORITY_URI, "schedule")
-        val CARDS_URI: Uri = Uri.withAppendedPath(AUTHORITY_URI, "cards")
+    /** Which flashcard app is in use, or why none is. */
+    fun appState(): FlashcardAppState = apps.resolve()
+
+    /** User picked [app]; the caller then requests its permission. */
+    fun choose(app: FlashcardApp): Boolean {
+        cachedPackage = null
+        return apps.choose(app)
+    }
+
+    fun label(app: FlashcardApp): String = installed.label(app)
+
+    /** Chosen app, re-checked (package, certificate, authority) before every use. */
+    private fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
+
+    private var cachedPackage: String? = null
+    private var cachedAtMs = 0L
+
+    /**
+     * Package of the chosen app; AnkiDroid's while none is chosen or usable.
+     * Only used to tell which foreground app is the flashcard app, once per
+     * accessibility event, so the answer is kept for a few seconds. Provider
+     * calls re-check every time.
+     */
+    fun packageName(): String {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedPackage
+        if (cached != null && now - cachedAtMs < PACKAGE_CACHE_MS) {
+            return cached
+        }
+
+        val fresh = (current() ?: FlashcardApp.DEFAULT).packageName
+        cachedPackage = fresh
+        cachedAtMs = now
+        return fresh
+    }
+
+    private fun authorityUri(app: FlashcardApp): Uri = Uri.parse("content://${app.authority}")
+
+    private fun decksUri(app: FlashcardApp): Uri = Uri.withAppendedPath(authorityUri(app), "decks")
+
+    /** Null while no flashcard app is usable. */
+    fun scheduleUri(): Uri? = current()?.let { Uri.withAppendedPath(authorityUri(it), "schedule") }
+
+    /** Null while no flashcard app is usable. */
+    fun cardsUri(): Uri? = current()?.let { Uri.withAppendedPath(authorityUri(it), "cards") }
+
+    companion object {
+        const val PERMISSION_REQUEST_CODE = 7710
+        private const val PACKAGE_CACHE_MS = 5_000L
+        private const val REVIEWER_CLASS = "com.ichi2.anki.Reviewer"
 
         private const val CARD_ID = "_id"
 
@@ -91,24 +138,19 @@ class AnkiDroidApi(private val context: Context) {
 
     private var pendingPermissionResult: MethodChannel.Result? = null
 
-    fun isInstalled(): Boolean {
-        val pm = context.packageManager
-        return try {
-            pm.getPackageInfo(PACKAGE_NAME, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-    }
+    /** True when a flashcard app passed the checks and is chosen. */
+    fun isInstalled(): Boolean = current() != null
 
     fun hasPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(context, PERMISSION) ==
+        val app = current() ?: return false
+        return ContextCompat.checkSelfPermission(context, app.permission) ==
             PackageManager.PERMISSION_GRANTED
     }
 
     fun requestPermission(result: MethodChannel.Result) {
-        if (!isInstalled()) {
-            result.error("ANKIDROID_NOT_INSTALLED", "AnkiDroid is not installed", null)
+        val app = current()
+        if (app == null) {
+            result.error("ANKIDROID_NOT_INSTALLED", "No flashcard app is available", null)
             return
         }
         if (hasPermission()) {
@@ -131,7 +173,7 @@ class AnkiDroidApi(private val context: Context) {
         pendingPermissionResult = result
         ActivityCompat.requestPermissions(
             act,
-            arrayOf(PERMISSION),
+            arrayOf(app.permission),
             PERMISSION_REQUEST_CODE,
         )
     }
@@ -151,7 +193,8 @@ class AnkiDroidApi(private val context: Context) {
     }
 
     fun openAnkiDroid(): Boolean {
-        val launch = context.packageManager.getLaunchIntentForPackage(PACKAGE_NAME)
+        val pkg = packageName()
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg)
         return if (launch != null) {
             launch.flags = Intent.FLAG_ACTIVITY_NEW_TASK
             context.startActivity(launch)
@@ -160,7 +203,7 @@ class AnkiDroidApi(private val context: Context) {
             try {
                 val market = Intent(
                     Intent.ACTION_VIEW,
-                    Uri.parse("market://details?id=$PACKAGE_NAME"),
+                    Uri.parse("market://details?id=$pkg"),
                 )
                 market.flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 context.startActivity(market)
@@ -173,7 +216,8 @@ class AnkiDroidApi(private val context: Context) {
 
     fun openReviewer(deckId: Long): Boolean {
         val intent = Intent().apply {
-            setClassName(PACKAGE_NAME, "com.ichi2.anki.Reviewer")
+            // AnkiQuest keeps AnkiDroid's class names under its own package.
+            setClassName(packageName(), REVIEWER_CLASS)
             action = Intent.ACTION_VIEW
             putExtra("deckId", deckId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -190,6 +234,7 @@ class AnkiDroidApi(private val context: Context) {
 
     fun scheduleCardKeys(deckId: Long, limit: Int): List<String> {
         if (!hasPermission()) return emptyList()
+        val schedule = scheduleUri() ?: return emptyList()
         val keys = linkedSetOf<String>()
 
         // Legacy selection-args API (all supported AnkiDroid versions).
@@ -198,14 +243,14 @@ class AnkiDroidApi(private val context: Context) {
             "limit=?, deckID=?" to arrayOf(limit.toString(), deckId.toString()),
         )
         for ((selection, args) in legacyQueries) {
-            safeReadScheduleRows(SCHEDULE_URI, selection, args, keys)
+            safeReadScheduleRows(schedule, selection, args, keys)
             if (keys.isNotEmpty()) break
         }
 
         // Path-based API (AnkiDroid 2.17+) — optional fallback only.
         if (keys.size < limit && pathScheduleSupported != false) {
             val before = keys.size
-            val pathUri = Uri.withAppendedPath(SCHEDULE_URI, deckId.toString())
+            val pathUri = Uri.withAppendedPath(schedule, deckId.toString())
                 .buildUpon()
                 .appendQueryParameter("limit", limit.toString())
                 .build()
@@ -265,8 +310,9 @@ class AnkiDroidApi(private val context: Context) {
     }
 
     private fun deckCounts(deckId: Long): Triple<Int, Int, Int>? {
+        val app = current() ?: return null
         if (!hasPermission()) return null
-        val deckUri = Uri.withAppendedPath(DECKS_URI, deckId.toString())
+        val deckUri = Uri.withAppendedPath(decksUri(app), deckId.toString())
         val cr = context.contentResolver
         cr.query(deckUri, null, null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -346,12 +392,14 @@ class AnkiDroidApi(private val context: Context) {
     )
 
     fun queryCard(noteId: Long, cardOrd: Int): CardSnapshot? {
+        val app = current() ?: return null
         if (!hasPermission()) return null
         val cr = context.contentResolver
+        val cardsUri = Uri.withAppendedPath(authorityUri(app), "cards")
 
         // reps/lapses are opt-in columns on the /cards collection URI.
         try {
-            cr.query(CARDS_URI, cardStatsProjection, "nid:$noteId", null, null)?.use { c ->
+            cr.query(cardsUri, cardStatsProjection, "nid:$noteId", null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val ord = intColumn(c, CARD_ORD)
                     if (ord == cardOrd) return cursorToCardSnapshot(c)
@@ -366,7 +414,7 @@ class AnkiDroidApi(private val context: Context) {
 
         // Fallback: resolve card id via note URI, then read stats from /cards/{id}.
         val noteUri = Uri.withAppendedPath(
-            Uri.withAppendedPath(AUTHORITY_URI, "notes"),
+            Uri.withAppendedPath(authorityUri(app), "notes"),
             noteId.toString(),
         )
         val noteCardUri = Uri.withAppendedPath(
@@ -378,7 +426,7 @@ class AnkiDroidApi(private val context: Context) {
         } ?: return null
 
         return try {
-            val cardUri = Uri.withAppendedPath(CARDS_URI, cardId.toString())
+            val cardUri = Uri.withAppendedPath(cardsUri, cardId.toString())
             cr.query(cardUri, cardStatsProjection, null, null, null)?.use { c ->
                 if (c.moveToFirst()) cursorToCardSnapshot(c) else null
             }
@@ -495,9 +543,10 @@ class AnkiDroidApi(private val context: Context) {
 
     fun listDecks(): List<Map<String, Any?>> {
         requirePermissionOrThrow()
+        val app = current() ?: throw AnkiDroidUnavailableException("No flashcard app is available")
         val cr = context.contentResolver
         val out = mutableListOf<Map<String, Any?>>()
-        cr.query(DECKS_URI, null, null, null, null)?.use { c ->
+        cr.query(decksUri(app), null, null, null, null)?.use { c ->
             val idIdx = c.getColumnIndex(DECK_ID)
             val nameIdx = c.getColumnIndex(DECK_NAME)
             val countsIdx = columnIndex(c, DECK_COUNT, "deck_counts")
@@ -547,7 +596,7 @@ class AnkiDroidApi(private val context: Context) {
 
     private fun requirePermissionOrThrow() {
         if (!isInstalled()) {
-            throw AnkiDroidUnavailableException("AnkiDroid is not installed")
+            throw AnkiDroidUnavailableException("No flashcard app is available")
         }
         if (!hasPermission()) {
             throw AnkiDroidUnavailableException("READ_WRITE_DATABASE permission not granted")
