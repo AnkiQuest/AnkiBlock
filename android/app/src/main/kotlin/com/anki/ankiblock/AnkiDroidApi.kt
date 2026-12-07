@@ -91,17 +91,18 @@ class AnkiDroidApi(private val context: Context) {
 
     private var pendingPermissionResult: MethodChannel.Result? = null
 
-    fun isInstalled(): Boolean {
-        val pm = context.packageManager
-        return try {
-            pm.getPackageInfo(PACKAGE_NAME, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-    }
+    private val check = ProviderCheck(AndroidInstalledApps(context), appBuild(context))
+
+    /**
+     * True when AnkiDroid is installed, holds its provider authority and is
+     * signed with a known AnkiDroid key. Checked on every call, so an app
+     * squatting the authority never receives AnkiBlock's queries.
+     */
+    fun isInstalled(): Boolean =
+        check.check(PACKAGE_NAME, AUTHORITY, ANKIDROID_KEYS) == ProviderTrust.TRUSTED
 
     fun hasPermission(): Boolean {
+        if (!isInstalled()) return false
         return ContextCompat.checkSelfPermission(context, PERMISSION) ==
             PackageManager.PERMISSION_GRANTED
     }
