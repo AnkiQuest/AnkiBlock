@@ -1,5 +1,10 @@
 include: package:flutter_lints/flutter.yaml
 
+# tmp/ holds a scratch Flutter project, not part of the app.
+analyzer:
+  exclude:
+    - tmp/**
+
 linter:
   rules:
     prefer_const_constructors: true

@@ -23,6 +23,7 @@ Files added by AnkiQuest (source files carry
 - flake.nix
 - flake.lock
 - android/app/src/main/kotlin/org/ankiquest/ankiblock/AndroidFlashcardApps.kt
+- android/app/src/main/kotlin/org/ankiquest/ankiblock/AndroidInstalledApps.kt
 - android/app/src/main/kotlin/org/ankiquest/ankiblock/FlashcardApp.kt
 - android/app/src/main/kotlin/org/ankiquest/ankiblock/FlashcardAppChannel.kt
 - android/app/src/main/kotlin/org/ankiquest/ankiblock/ProviderCheck.kt
