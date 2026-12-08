@@ -22,7 +22,7 @@ class AnkiDroidScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AnkiDroid & AnkiQuest sync'),
+        title: const Text('Flashcard app'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
@@ -47,7 +47,7 @@ class _UnsupportedPlatform extends StatelessWidget {
       padding: EdgeInsets.all(24),
       child: Center(
         child: Text(
-          'AnkiDroid sync is only available on Android.',
+          'AnkiDroid and AnkiQuest are only available on Android.',
           textAlign: TextAlign.center,
         ),
       ),
@@ -77,14 +77,20 @@ class _Body extends ConsumerWidget {
         if (status.needsChoice) ...[
           // Nothing to install or grant until the user picks an app.
         ] else if (!status.installed) ...[
-          ListTile(
-            leading: const Icon(Icons.download_outlined),
-            title: const Text('Install AnkiDroid'),
-            subtitle: const Text(
-              'Opens the Play Store. After installing, come back here.',
+          for (final option in FlashcardAppOption.all)
+            ListTile(
+              leading: const Icon(Icons.download_outlined),
+              title: Text('Install ${option.label}'),
+              subtitle: Text(
+                option == FlashcardAppOption.ankiQuest
+                    ? 'Opens its releases on GitHub. After installing, come '
+                        'back here.'
+                    : 'Opens the Play Store. After installing, come back here.',
+              ),
+              onTap: () => ref
+                  .read(ankiDroidServiceProvider)
+                  .installFlashcardApp(option),
             ),
-            onTap: () => ref.read(ankiDroidServiceProvider).openAnkiDroid(),
-          ),
         ] else if (!status.permissionGranted) ...[
           ListTile(
             leading: const Icon(Icons.lock_open),

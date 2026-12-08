@@ -370,14 +370,18 @@ class MainActivity : FlutterActivity() {
                     "hasPermission" -> result.success(api.hasPermission())
                     "requestPermission" -> api.requestPermission(result)
                     "getFlashcardApp" -> result.success(api.appState().toWire(api::label))
-                    "chooseFlashcardApp" -> {
+                    "chooseFlashcardApp", "installFlashcardApp" -> {
                         val app = FlashcardApp.entries
                             .firstOrNull { it.name == call.argument<String>("app") }
                         if (app == null) {
                             result.error("BAD_ARGS", "unknown flashcard app", null)
                             return@setMethodCallHandler
                         }
-                        result.success(api.choose(app))
+                        if (call.method == "installFlashcardApp") {
+                            result.success(api.install(app))
+                        } else {
+                            result.success(api.choose(app))
+                        }
                     }
                     "openAnkiDroid" -> result.success(api.openAnkiDroid())
                     "openAnkiDroidReviewer" -> {
