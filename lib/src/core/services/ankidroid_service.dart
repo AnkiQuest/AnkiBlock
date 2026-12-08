@@ -110,6 +110,20 @@ class AnkiDroidService {
     }
   }
 
+  /// Opens the store or download page of [app].
+  Future<bool> installFlashcardApp(FlashcardAppOption app) async {
+    if (!_isSupportedPlatform) return false;
+    try {
+      final r = await _channel.invokeMethod<bool>(
+        'installFlashcardApp',
+        {'app': app.key},
+      );
+      return r ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens AnkiDroid's reviewer for [deckId] (native study UI with media).
   Future<bool> openAnkiDroidReviewer(int deckId) async {
     if (!_isSupportedPlatform) return false;

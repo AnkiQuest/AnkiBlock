@@ -227,16 +227,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     actionLabel: _ankiNeedsChoice
                         ? 'Choose app'
                         : !_ankiInstalled
-                            ? 'Install AnkiDroid'
+                            ? 'Install app'
                             : ankiReady
                             ? 'Connected'
                             : 'Grant access',
                     onAction: () async {
-                      if (_ankiNeedsChoice) {
+                      if (_ankiNeedsChoice || !_ankiInstalled) {
                         // The connection page lists AnkiDroid and AnkiQuest.
                         await context.push('/ankidroid');
-                      } else if (!_ankiInstalled) {
-                        await anki.openAnkiDroid();
                       } else if (!ankiReady) {
                         try {
                           await anki.requestPermission();
@@ -444,7 +442,7 @@ class _AnkiConnectPage extends StatelessWidget {
     final body = needsChoice
         ? 'Choose AnkiDroid or AnkiQuest to continue.'
         : !installed
-        ? 'Install AnkiDroid to continue.'
+        ? 'Install AnkiDroid or AnkiQuest to continue.'
         : ready
             ? (learnCount != null && reviewCount != null
                 ? '$learnCount learning · $reviewCount to review'

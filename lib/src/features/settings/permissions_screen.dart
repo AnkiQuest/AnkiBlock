@@ -179,12 +179,12 @@ class _PermissionsScreenState extends ConsumerState<PermissionsScreen>
                   ),
                 ],
                 const Divider(height: 32),
-                const _SectionHeader(label: 'AnkiDroid'),
+                const _SectionHeader(label: 'Flashcard app'),
                 ListTile(
                   leading: const Icon(Icons.sync),
-                  title: const Text('AnkiDroid sync'),
+                  title: const Text('Flashcard app'),
                   subtitle: const Text(
-                    'Connection status, database access, and open AnkiDroid.',
+                    'AnkiDroid or AnkiQuest: connection and database access.',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/ankidroid'),

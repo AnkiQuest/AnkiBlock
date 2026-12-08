@@ -32,6 +32,14 @@ class FlashcardAppOption {
         label: (m['label'] as String?) ?? (m['key'] as String),
       );
 
+  static const ankiDroid =
+      FlashcardAppOption(key: 'ANKIDROID', label: 'AnkiDroid');
+  static const ankiQuest =
+      FlashcardAppOption(key: 'ANKIQUEST', label: 'AnkiQuest');
+
+  /// Every app AnkiBlock works with, offered for install when none is.
+  static const all = [ankiDroid, ankiQuest];
+
   @override
   bool operator ==(Object other) =>
       other is FlashcardAppOption && other.key == key && other.label == label;

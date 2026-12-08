@@ -214,6 +214,16 @@ class AnkiDroidApi(private val context: Context) {
         }
     }
 
+    /** Opens the page [app] is installed from. */
+    fun install(app: FlashcardApp): Boolean = try {
+        val view = Intent(Intent.ACTION_VIEW, Uri.parse(app.installUri))
+        view.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        context.startActivity(view)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     fun openReviewer(deckId: Long): Boolean {
         val intent = Intent().apply {
             // AnkiQuest keeps AnkiDroid's class names under its own package.

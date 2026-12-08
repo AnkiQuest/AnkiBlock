@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ankiblock/src/core/services/ankidroid_service.dart';
 import 'package:ankiblock/src/core/services/flashcard_app.dart';
 
-const _ankiDroid = FlashcardAppOption(key: 'ANKIDROID', label: 'AnkiDroid');
-const _ankiQuest = FlashcardAppOption(key: 'ANKIQUEST', label: 'AnkiQuest');
+const _ankiDroid = FlashcardAppOption.ankiDroid;
+const _ankiQuest = FlashcardAppOption.ankiQuest;
 
 Map<String, Object?> _wire(
   String state, {
@@ -81,6 +81,10 @@ void main() {
       expect(FlashcardAppState.none.label, 'AnkiDroid');
     });
 
+    test('both apps are offered for install, AnkiDroid first', () {
+      expect(FlashcardAppOption.all, [_ankiDroid, _ankiQuest]);
+    });
+
     test('an option without a label shows its key', () {
       final o = FlashcardAppOption.fromMap({'key': 'ANKIQUEST'});
 
@@ -142,8 +146,17 @@ void main() {
         'android/app/src/main/kotlin/org/ankiquest/ankiblock/FlashcardApp.kt',
       ).readAsStringSync();
 
-      expect(app, contains(_ankiDroid.key));
-      expect(app, contains(_ankiQuest.key));
+      for (final option in FlashcardAppOption.all) {
+        expect(app, contains('${option.key}('), reason: option.key);
+      }
+    });
+
+    test('installFlashcardApp is a channel method', () {
+      final activity = File(
+        'android/app/src/main/kotlin/org/ankiquest/ankiblock/MainActivity.kt',
+      ).readAsStringSync();
+
+      expect(activity, contains('"installFlashcardApp"'));
     });
   });
 }

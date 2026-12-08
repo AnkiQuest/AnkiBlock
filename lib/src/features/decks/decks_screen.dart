@@ -44,8 +44,8 @@ class DecksScreen extends ConsumerWidget {
                   : status.installed
                       ? 'AnkiBlock does not have access to your '
                           '${status.appLabel} collection yet.'
-                      : 'AnkiDroid is not installed. AnkiBlock uses AnkiDroid '
-                          'to read your cards.',
+                      : 'Install AnkiDroid or AnkiQuest so AnkiBlock can read '
+                          'your cards.',
             );
           }
           return decksAsync.when(
@@ -53,10 +53,10 @@ class DecksScreen extends ConsumerWidget {
             error: (e, _) => Center(child: Text('Error: $e')),
             data: (decks) {
               if (decks.isEmpty) {
-                return const Center(
+                return Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('No decks found in AnkiDroid.'),
+                    padding: const EdgeInsets.all(24),
+                    child: Text('No decks found in ${status.appLabel}.'),
                   ),
                 );
               }

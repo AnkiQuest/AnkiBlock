@@ -12,18 +12,22 @@ enum class FlashcardApp(
     val authority: String,
     val permission: String,
     val key: SigningKey,
+    /** Where the user installs it from. */
+    val installUri: String,
 ) {
     ANKIDROID(
         "com.ichi2.anki",
         "com.ichi2.anki.flashcards",
         "com.ichi2.anki.permission.READ_WRITE_DATABASE",
         SigningKey.BuiltIn(ANKIDROID_KEYS),
+        "market://details?id=com.ichi2.anki",
     ),
     ANKIQUEST(
         "org.ankiquest.ankidroid",
         "org.ankiquest.ankidroid.flashcards",
         "org.ankiquest.ankidroid.permission.READ_WRITE_DATABASE",
         SigningKey.PinnedOnChoice,
+        "https://github.com/AnkiQuest/AnkiQuest-Android/releases/latest",
     ),
     ;
 
