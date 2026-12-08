@@ -22,3 +22,13 @@ Files added by AnkiQuest (source files carry
 - .github/dependabot.yml
 - flake.nix
 - flake.lock
+- android/app/src/main/kotlin/org/ankiquest/ankiblock/AndroidFlashcardApps.kt
+- android/app/src/main/kotlin/org/ankiquest/ankiblock/FlashcardApp.kt
+- android/app/src/main/kotlin/org/ankiquest/ankiblock/FlashcardAppChannel.kt
+- android/app/src/main/kotlin/org/ankiquest/ankiblock/ProviderCheck.kt
+- android/app/src/test/kotlin/org/ankiquest/ankiblock/FlashcardAppChannelTest.kt
+- android/app/src/test/kotlin/org/ankiquest/ankiblock/FlashcardAppManifestTest.kt
+- android/app/src/test/kotlin/org/ankiquest/ankiblock/FlashcardAppResolverTest.kt
+- android/app/src/test/kotlin/org/ankiquest/ankiblock/ProviderCheckTest.kt
+- lib/src/core/services/flashcard_app.dart
+- test/core/flashcard_app_test.dart
