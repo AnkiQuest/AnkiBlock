@@ -861,9 +861,11 @@ class _AnkiDroidStatusCard extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    notInstalled
-                        ? 'Requires AnkiDroid — install to start studying.'
-                        : 'Grant AnkiDroid access to track your cards.',
+                    status.needsChoice
+                        ? 'Choose AnkiDroid or AnkiQuest to start studying.'
+                        : notInstalled
+                            ? 'Requires AnkiDroid — install to start studying.'
+                            : 'Grant ${status.appLabel} access to track your cards.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppTheme.onSurface,
                         ),

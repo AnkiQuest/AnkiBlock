@@ -1,4 +1,4 @@
-package com.anki.ankiblock
+package org.ankiquest.ankiblock
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -25,8 +25,8 @@ class UnlockAlarmReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "AnkiBlock.UnlockAlarm"
 
-        const val ACTION_WARNING = "com.anki.ankiblock.action.UNLOCK_WARNING"
-        const val ACTION_EXPIRED = "com.anki.ankiblock.action.UNLOCK_EXPIRED"
+        const val ACTION_WARNING = "org.ankiquest.ankiblock.action.UNLOCK_WARNING"
+        const val ACTION_EXPIRED = "org.ankiquest.ankiblock.action.UNLOCK_EXPIRED"
 
         private const val REQ_WARNING = 7201
         private const val REQ_EXPIRED = 7202

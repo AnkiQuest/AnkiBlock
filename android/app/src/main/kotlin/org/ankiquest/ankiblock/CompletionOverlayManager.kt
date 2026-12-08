@@ -1,4 +1,4 @@
-package com.anki.ankiblock
+package org.ankiquest.ankiblock
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent

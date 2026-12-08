@@ -36,6 +36,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   int _page = 0;
 
   bool _ankiInstalled = false;
+  bool _ankiNeedsChoice = false;
   bool _ankiPermission = false;
   bool _hasAccessibility = false;
   bool _hasUsage = false;
@@ -82,6 +83,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
       _hasUsage = usage;
       _hasBattery = battery;
       _ankiInstalled = ankiStatus.installed;
+      _ankiNeedsChoice = ankiStatus.needsChoice;
       _ankiPermission = ankiStatus.permissionGranted;
     });
     ref.invalidate(blockingPermissionsProvider);
@@ -221,13 +223,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     ready: ankiReady,
                     learnCount: counts?.learnCount,
                     reviewCount: counts?.reviewCount,
-                    actionLabel: !_ankiInstalled
-                        ? 'Install AnkiDroid'
-                        : ankiReady
+                    needsChoice: _ankiNeedsChoice,
+                    actionLabel: _ankiNeedsChoice
+                        ? 'Choose app'
+                        : !_ankiInstalled
+                            ? 'Install AnkiDroid'
+                            : ankiReady
                             ? 'Connected'
                             : 'Grant access',
                     onAction: () async {
-                      if (!_ankiInstalled) {
+                      if (_ankiNeedsChoice) {
+                        // The connection page lists AnkiDroid and AnkiQuest.
+                        await context.push('/ankidroid');
+                      } else if (!_ankiInstalled) {
                         await anki.openAnkiDroid();
                       } else if (!ankiReady) {
                         try {
@@ -414,6 +422,7 @@ class _IntroPage extends StatelessWidget {
 
 class _AnkiConnectPage extends StatelessWidget {
   final bool installed;
+  final bool needsChoice;
   final bool ready;
   final int? learnCount;
   final int? reviewCount;
@@ -422,6 +431,7 @@ class _AnkiConnectPage extends StatelessWidget {
 
   const _AnkiConnectPage({
     required this.installed,
+    required this.needsChoice,
     required this.ready,
     required this.learnCount,
     required this.reviewCount,
@@ -431,7 +441,9 @@ class _AnkiConnectPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final body = !installed
+    final body = needsChoice
+        ? 'Choose AnkiDroid or AnkiQuest to continue.'
+        : !installed
         ? 'Install AnkiDroid to continue.'
         : ready
             ? (learnCount != null && reviewCount != null

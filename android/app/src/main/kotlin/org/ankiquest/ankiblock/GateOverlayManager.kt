@@ -1,4 +1,4 @@
-package com.anki.ankiblock
+package org.ankiquest.ankiblock
 
 import android.animation.ObjectAnimator
 import android.content.Intent

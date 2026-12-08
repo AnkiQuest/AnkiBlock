@@ -19,4 +19,4 @@
 }
 -keep class androidx.room.RoomDatabase$JournalMode { *; }
 
--keep class com.anki.ankiblock.MonitorWatchdogWorker { *; }
+-keep class org.ankiquest.ankiblock.MonitorWatchdogWorker { *; }
