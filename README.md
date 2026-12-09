@@ -8,6 +8,10 @@
 > additions are AGPL-3.0-or-later; upstream's code stays MIT (see
 > [License](#license)).
 
+[![CI](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/ankiquest-ci.yml/badge.svg?branch=master)](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/ankiquest-ci.yml?query=branch%3Amaster)
+[![Nightly](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/nightly.yml/badge.svg?branch=master)](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/nightly.yml?query=branch%3Amaster)
+[![Nightly downloads](https://img.shields.io/github/downloads/AnkiQuest/AnkiBlock/nightly/total?label=nightly%20downloads)](https://github.com/AnkiQuest/AnkiBlock/releases/tag/nightly)
+
 **Study first. Unlock freedom.**
 
 AnkiBlock blocks distracting Android apps and websites until you complete your Anki cards in [AnkiDroid](https://play.google.com/store/apps/details?id=com.ichi2.anki). Your flashcards stay in AnkiDroid — AnkiBlock reads your real study progress locally and enforces the gate.
@@ -39,7 +43,7 @@ AnkiBlock needs **Accessibility** (required for app and website blocking), optio
 ## Getting started
 
 ```bash
-git clone https://github.com/TrimeraDev/AnkiBlock.git
+git clone https://github.com/AnkiQuest/AnkiBlock.git
 cd AnkiBlock
 flutter pub get
 flutter run
