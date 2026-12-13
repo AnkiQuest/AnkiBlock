@@ -4,8 +4,8 @@
 > It installs beside upstream's app as `org.ankiquest.ankiblock` and works with
 > [AnkiQuest](https://github.com/AnkiQuest) as well as AnkiDroid: when both are
 > installed, you choose which one AnkiBlock reads cards from. Each app's
-> signing key is checked before AnkiBlock calls its provider. AnkiQuest's
-> additions are AGPL-3.0-or-later; upstream's code stays MIT (see
+> signing key is checked before AnkiBlock calls its provider. This fork
+> is AGPL-3.0-or-later; upstream's code stays available under MIT (see
 > [License](#license)).
 
 [![CI](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/ankiquest-ci.yml/badge.svg?branch=master)](https://github.com/AnkiQuest/AnkiBlock/actions/workflows/ankiquest-ci.yml?query=branch%3Amaster)
@@ -82,8 +82,8 @@ Please do not commit signing keys, keystores, or other secrets.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). AnkiQuest's additions in this fork are
-AGPL-3.0-or-later; files that carry an `SPDX-License-Identifier` header are
-under that licence.
+This fork is AGPL-3.0-or-later, see [LICENSE](LICENSE). Upstream's code in it
+is also available under the MIT License, see [LICENSES/MIT.txt](LICENSES/MIT.txt);
+[NOTICE](NOTICE) lists AnkiQuest's files.
 
 Copyright (c) 2026 Simon & Vincent UG (haftungsbeschränkt).
