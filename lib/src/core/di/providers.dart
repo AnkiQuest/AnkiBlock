@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 
 import '../database/database.dart';
 import '../services/ankidroid_service.dart';
@@ -75,17 +76,11 @@ class InstalledAppsNotifier extends AsyncNotifier<List<InstalledApp>> {
   /// Re-scan installed apps from the OS. Keeps the previous list visible while
   /// loading when we already have data.
   Future<void> refresh() async {
-    if (state.hasValue) {
-      state = const AsyncValue<List<InstalledApp>>.loading()
-          .copyWithPrevious(state);
-    }
-    try {
-      final apps = await _fetchAndSave();
-      state = AsyncValue.data(apps);
-    } catch (e, st) {
-      state = state.hasValue
-          ? AsyncValue<List<InstalledApp>>.error(e, st).copyWithPrevious(state)
-          : AsyncValue.error(e, st);
+    final result = await AsyncValue.guard(_fetchAndSave);
+    if (!ref.mounted) return;
+    // Keep a usable cached list on a failed background refresh.
+    if (result.hasValue || !state.hasValue) {
+      state = result;
     }
   }
 
