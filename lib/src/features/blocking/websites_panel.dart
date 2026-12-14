@@ -37,8 +37,8 @@ class _WebsitesBlockingPanelState extends ConsumerState<WebsitesBlockingPanel> {
   @override
   Widget build(BuildContext context) {
     final sitesAsync = ref.watch(blockedWebsitesProvider);
-    final rule = ref.watch(blockRuleProvider).valueOrNull;
-    final sites = (sitesAsync.valueOrNull ?? const <BlockedWebsite>[])
+    final rule = ref.watch(blockRuleProvider).value;
+    final sites = (sitesAsync.value ?? const <BlockedWebsite>[])
         .toList()
       ..sort((a, b) => a.pattern.compareTo(b.pattern));
     final activePatterns =

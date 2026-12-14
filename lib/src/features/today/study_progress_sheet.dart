@@ -17,7 +17,7 @@ void showStudyProgressSheet(BuildContext context, WidgetRef ref) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
     builder: (ctx) {
-      final overview = ref.read(studyProgressProvider).valueOrNull;
+      final overview = ref.read(studyProgressProvider).value;
       if (overview == null) {
         return Padding(
           padding: EdgeInsets.fromLTRB(

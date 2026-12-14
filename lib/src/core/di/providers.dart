@@ -54,8 +54,8 @@ class InstalledAppsNotifier extends AsyncNotifier<List<InstalledApp>> {
     ref.keepAlive();
 
     ref.listen(blockingPermissionsProvider, (previous, next) {
-      final wasUsage = previous?.valueOrNull?.usage ?? false;
-      final nowUsage = next.valueOrNull?.usage ?? false;
+      final wasUsage = previous?.value?.usage ?? false;
+      final nowUsage = next.value?.usage ?? false;
       if (!wasUsage && nowUsage) {
         unawaited(refresh());
       }
@@ -178,13 +178,13 @@ final blockRuleProvider = StreamProvider<BlockRule?>((ref) {
 /// Whether the active study-mode goal is complete (learning+reviews cleared
 /// or card-count goal met).
 final blockingGoalCompleteProvider = Provider<bool>((ref) {
-  final rule = ref.watch(blockRuleProvider).valueOrNull;
+  final rule = ref.watch(blockRuleProvider).value;
   final mode = StudyMode.fromStorage(rule?.studyMode);
   final dailyGoal = rule?.dailyCardsGoal ?? 30;
   final reviewed =
-      ref.watch(dailyStatsProvider(studyDayKey())).valueOrNull?.cardsReviewed ??
+      ref.watch(dailyStatsProvider(studyDayKey())).value?.cardsReviewed ??
           0;
-  final due = ref.watch(studyCountsProvider).valueOrNull?.obligationDue ?? 0;
+  final due = ref.watch(studyCountsProvider).value?.obligationDue ?? 0;
   return isBlockingGoalComplete(
     mode: mode,
     dailyCardsGoal: dailyGoal,

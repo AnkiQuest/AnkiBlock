@@ -54,7 +54,7 @@ class StudyModePanel extends ConsumerWidget {
           subtitle: 'Free until 3am after today\'s card goal.',
           onTap: () async {
             final due =
-                ref.read(studyCountsProvider).valueOrNull?.obligationDue ?? 0;
+                ref.read(studyCountsProvider).value?.obligationDue ?? 0;
             if (isWeakerStudyMode(
               current: mode,
               proposed: StudyMode.cardCount,
@@ -390,7 +390,7 @@ class AppBlockSetupPanel extends ConsumerWidget {
         ),
       ),
       data: (apps) {
-        final blockedSet = (blockedAsync.valueOrNull ?? const [])
+        final blockedSet = (blockedAsync.value ?? const [])
             .where((b) => b.isBlocked)
             .map((b) => b.packageName)
             .toSet();

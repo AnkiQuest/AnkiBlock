@@ -57,7 +57,7 @@ class _SettingsBody extends ConsumerWidget {
         SettingsProtection.fromStorage(rule?.settingsProtection);
     final passwordEnabled = rule?.settingsPasswordEnabled ?? false;
     final passwordConfigured =
-        ref.watch(settingsPasswordConfiguredProvider).valueOrNull ?? false;
+        ref.watch(settingsPasswordConfiguredProvider).value ?? false;
 
     return ListView(
       children: [
@@ -331,7 +331,7 @@ class _SettingsBody extends ConsumerWidget {
     StudyMode current,
   ) async {
     final due =
-        ref.read(studyCountsProvider).valueOrNull?.obligationDue ?? 0;
+        ref.read(studyCountsProvider).value?.obligationDue ?? 0;
     final chosen = await showModalBottomSheet<StudyMode>(
       context: context,
       backgroundColor: AppTheme.card,

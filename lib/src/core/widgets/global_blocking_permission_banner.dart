@@ -22,8 +22,8 @@ class GlobalBlockingPermissionBanner extends ConsumerWidget {
         if (path == '/onboarding') return const SizedBox.shrink();
 
         final protectionAsync = ref.watch(protectionStatusProvider);
-        final rule = ref.watch(blockRuleProvider).valueOrNull;
-        final anki = ref.watch(ankiDroidStatusProvider).valueOrNull;
+        final rule = ref.watch(blockRuleProvider).value;
+        final anki = ref.watch(ankiDroidStatusProvider).value;
 
         return protectionAsync.when(
           data: (status) {

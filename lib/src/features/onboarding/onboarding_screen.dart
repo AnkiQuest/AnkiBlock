@@ -188,8 +188,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     final perm = ref.read(permissionServiceProvider);
     final anki = ref.read(ankiDroidServiceProvider);
     final ankiReady = _ankiInstalled && _ankiPermission;
-    final unlockGoal = ref.watch(blockRuleProvider).valueOrNull?.cardsRequired ?? 10;
-    final counts = ref.watch(studyCountsProvider).valueOrNull;
+    final unlockGoal = ref.watch(blockRuleProvider).value?.cardsRequired ?? 10;
+    final counts = ref.watch(studyCountsProvider).value;
 
     return Scaffold(
       body: SafeArea(
@@ -207,7 +207,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     _warmAppData();
                     if (_hasUsage) {
                       // Prefer cached prefetch; refresh only if still empty.
-                      final apps = ref.read(installedAppsProvider).valueOrNull;
+                      final apps = ref.read(installedAppsProvider).value;
                       if (apps == null || apps.isEmpty) {
                         unawaited(
                           ref.read(installedAppsProvider.notifier).refresh(),
