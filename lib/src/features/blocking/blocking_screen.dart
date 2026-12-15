@@ -160,7 +160,7 @@ class _BlockingScreenState extends ConsumerState<BlockingScreen>
     required AsyncValue<List<BlockedApp>> blockedAsync,
     required bool refreshingApps,
   }) {
-          final blockedRecords = (blockedAsync.valueOrNull ?? const <BlockedApp>[])
+          final blockedRecords = (blockedAsync.value ?? const <BlockedApp>[])
               .where((b) => b.isBlocked)
               .toList();
           final blockedSet =

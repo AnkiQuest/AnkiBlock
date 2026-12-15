@@ -41,11 +41,11 @@ class TodayScreen extends ConsumerWidget {
 
     // Derive display values via select-friendly locals (same providers; keep
     // AsyncValue handles for child widgets that need loading/error states).
-    final dailyGoal = ruleAsync.valueOrNull?.dailyCardsGoal ?? 30;
-    final unlockGoal = ruleAsync.valueOrNull?.cardsRequired ?? 10;
-    final mode = StudyMode.fromStorage(ruleAsync.valueOrNull?.studyMode);
-    final reviewed = dailyStatsAsync.valueOrNull?.cardsReviewed ?? 0;
-    final counts = countsAsync.valueOrNull ?? AnkiDroidCounts.zero;
+    final dailyGoal = ruleAsync.value?.dailyCardsGoal ?? 30;
+    final unlockGoal = ruleAsync.value?.cardsRequired ?? 10;
+    final mode = StudyMode.fromStorage(ruleAsync.value?.studyMode);
+    final reviewed = dailyStatsAsync.value?.cardsReviewed ?? 0;
+    final counts = countsAsync.value ?? AnkiDroidCounts.zero;
     final obligation = counts.obligationDue;
     final goalComplete = isBlockingGoalComplete(
       mode: mode,
@@ -61,8 +61,8 @@ class TodayScreen extends ConsumerWidget {
       StudyMode.cardCount =>
         dailyGoal > 0 ? (reviewed / dailyGoal).clamp(0.0, 1.0) : 0.0,
     };
-    final decks = decksAsync.valueOrNull ?? const [];
-    final scope = scopeAsync.valueOrNull;
+    final decks = decksAsync.value ?? const [];
+    final scope = scopeAsync.value;
     final hasDecksSelected = scope != null &&
         decks.isNotEmpty &&
         hasDecksInScope(scope, decks);
@@ -141,7 +141,7 @@ class TodayScreen extends ConsumerWidget {
               _UnlockGoalSection(
                 goal: unlockGoal,
                 graceMinutes:
-                    ruleAsync.valueOrNull?.unlockDurationMinutes ?? 15,
+                    ruleAsync.value?.unlockDurationMinutes ?? 15,
               ),
               const SizedBox(height: 12),
               _BlockedAppsSection(
@@ -160,7 +160,7 @@ class TodayScreen extends ConsumerWidget {
               const SizedBox(height: 28),
               Text('Today', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
-              _AccomplishmentsRow(stats: dailyStatsAsync.valueOrNull),
+              _AccomplishmentsRow(stats: dailyStatsAsync.value),
             ],
           ),
         ),
@@ -489,9 +489,9 @@ class _BlockedAppsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final blocked = blockedAppsAsync.valueOrNull ?? const [];
-    final sites = blockedSitesAsync.valueOrNull ?? const [];
-    final installed = installedAsync.valueOrNull ?? const [];
+    final blocked = blockedAppsAsync.value ?? const [];
+    final sites = blockedSitesAsync.value ?? const [];
+    final installed = installedAsync.value ?? const [];
     final iconByPkg = {for (final a in installed) a.packageName: a.icon};
     final names = blocked.map((b) => b.displayName).toList();
     final total = blocked.length + sites.length;
@@ -615,8 +615,8 @@ class _StudyDecksSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final decks = decksAsync.valueOrNull ?? const [];
-    final scope = scopeAsync.valueOrNull;
+    final decks = decksAsync.value ?? const [];
+    final scope = scopeAsync.value;
     final summary = scope == null || decks.isEmpty
         ? 'Connect AnkiDroid to choose decks'
         : formatDeckStudySummary(scope, decks);
