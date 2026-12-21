@@ -1,6 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:ankiblock/src/core/di/providers.dart';
 import 'package:ankiblock/src/core/services/ankidroid_service.dart';
+import 'package:ankiblock/src/core/services/flashcard_app.dart';
 import 'package:ankiblock/src/core/services/study_launcher.dart';
 import 'package:ankiblock/src/core/services/study_scope_service.dart';
 import 'package:ankiblock/src/core/utils/deck_scope_format.dart';
@@ -18,7 +22,107 @@ AnkiDroidDeck _deck(int id, String name, {int due = 0}) {
   );
 }
 
+class _FakeFlashcardApp extends AnkiDroidService {
+  FlashcardAppOption selected = FlashcardAppOption.ankiDroid;
+  bool allowChoice = true;
+
+  @override
+  Future<FlashcardAppState> getFlashcardApp() async => FlashcardAppState(
+        phase: FlashcardAppPhase.ready,
+        app: selected,
+        candidates: FlashcardAppOption.all,
+      );
+
+  @override
+  Future<AnkiDroidStatus> getStatus() async => AnkiDroidStatus(
+        installed: true,
+        permissionGranted: true,
+        app: await getFlashcardApp(),
+      );
+
+  @override
+  Future<bool> chooseFlashcardApp(FlashcardAppOption app) async {
+    if (!allowChoice) {
+      return false;
+    }
+    selected = app;
+    return true;
+  }
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('study scope for the selected flashcard app', () {
+    late _FakeFlashcardApp bridge;
+    late ProviderContainer container;
+    late StudyScopeService service;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      bridge = _FakeFlashcardApp();
+      container = ProviderContainer(overrides: [
+        ankiDroidServiceProvider.overrideWithValue(bridge),
+      ]);
+      service = container.read(studyScopeServiceProvider);
+    });
+    tearDown(() => container.dispose());
+
+    Future<StudyScope> loadScope() {
+      container.invalidate(studyScopeProvider);
+      return container.read(studyScopeProvider.future);
+    }
+
+    Future<StudyScope> switchApp(FlashcardAppOption option) async {
+      expect(await bridge.chooseFlashcardApp(option), isTrue);
+      container.invalidate(ankiDroidStatusProvider);
+      return loadScope();
+    }
+
+    test('single deck stays with its own app even when another deck has the same ID', () async {
+      await loadScope();
+      await service.setMode(StudyScopeMode.single);
+      await service.setActiveDeck(2);
+      expect((await loadScope()).filterDeckIds([1, 2, 3]), [2]);
+
+      final other = await switchApp(FlashcardAppOption.ankiQuest);
+      expect(other.activeDeckId, isNull);
+      expect(other.filterDeckIds([2, 7]), [2, 7]);
+      await service.setMode(StudyScopeMode.single);
+      await service.setActiveDeck(7);
+
+      final original = await switchApp(FlashcardAppOption.ankiDroid);
+      expect(original.filterDeckIds([1, 2, 3]), [2]);
+      final restored = await switchApp(FlashcardAppOption.ankiQuest);
+      expect(restored.filterDeckIds([2, 7]), [7]);
+    });
+
+    test('disabled decks stay with their own app', () async {
+      await loadScope();
+      await service.setDeckEnabled(2, false);
+      expect((await loadScope()).filterDeckIds([1, 2, 3]), [1, 3]);
+
+      final other = await switchApp(FlashcardAppOption.ankiQuest);
+      expect(other.disabledDeckIds, isEmpty);
+      expect(other.filterDeckIds([2, 7]), [2, 7]);
+      await service.setDeckEnabled(7, false);
+
+      final original = await switchApp(FlashcardAppOption.ankiDroid);
+      expect(original.filterDeckIds([1, 2, 3]), [1, 3]);
+      final restored = await switchApp(FlashcardAppOption.ankiQuest);
+      expect(restored.filterDeckIds([2, 7]), [2]);
+    });
+
+    test('failed app choice keeps the original scope', () async {
+      await loadScope();
+      await service.setDeckEnabled(2, false);
+      bridge.allowChoice = false;
+      expect(await bridge.chooseFlashcardApp(FlashcardAppOption.ankiQuest), isFalse);
+      container.invalidate(ankiDroidStatusProvider);
+      expect((await loadScope()).filterDeckIds([1, 2, 3]), [1, 3]);
+    });
+  });
+
   group('StudyScope.filterDeckIds', () {
     test('multi excludes disabled decks', () {
       const scope = StudyScope(
