@@ -113,6 +113,27 @@ void main() {
       expect(restored.filterDeckIds([2, 7]), [2]);
     });
 
+    test('legacy preferences migrate once to the verified app', () async {
+      SharedPreferences.setMockInitialValues({
+        'ankidroid_scope_mode': 'single',
+        'ankidroid_scope_active_deck_id': 2,
+        'ankidroid_scope_disabled_deck_ids': '[3]',
+      });
+      expect((await loadScope()).activeDeckId, 2);
+
+      final other = await switchApp(FlashcardAppOption.ankiQuest);
+      expect(other.activeDeckId, isNull);
+      expect(other.disabledDeckIds, isEmpty);
+
+      final original = await switchApp(FlashcardAppOption.ankiDroid);
+      expect(original.activeDeckId, 2);
+      expect(original.disabledDeckIds, {3});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('ankidroid_scope_mode'), isFalse);
+      expect(prefs.containsKey('ankidroid_scope_active_deck_id'), isFalse);
+      expect(prefs.containsKey('ankidroid_scope_disabled_deck_ids'), isFalse);
+    });
+
     test('failed app choice keeps the original scope', () async {
       await loadScope();
       await service.setDeckEnabled(2, false);

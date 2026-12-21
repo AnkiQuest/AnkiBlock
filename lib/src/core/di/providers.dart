@@ -123,13 +123,18 @@ final ankiDroidDecksProvider =
 // Study scope ----------------------------------------------------------------
 
 final studyScopeServiceProvider = Provider<StudyScopeService>((ref) {
-  return StudyScopeService();
+  return StudyScopeService(
+    ref.watch(ankiDroidServiceProvider).getFlashcardApp,
+  );
 });
 
 /// Current scope settings (mode + per-deck toggles). Invalidate after any
 /// scope mutation to refresh dependent providers.
 final studyScopeProvider = FutureProvider<StudyScope>((ref) async {
-  return ref.watch(studyScopeServiceProvider).load();
+  // Refresh the scope whenever the selected app's status changes.
+  final service = ref.watch(studyScopeServiceProvider);
+  await ref.watch(ankiDroidStatusProvider.future);
+  return service.load();
 });
 
 /// Aggregated (learn / review / new) across whichever AnkiDroid decks are
