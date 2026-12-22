@@ -5,6 +5,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
+      time: "12:20"
+      timezone: "Etc/UTC"
     groups:
       pub:
         patterns: ["*"]
@@ -20,6 +23,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: wednesday
+      time: "12:40"
+      timezone: "Etc/UTC"
     groups:
       github-actions:
         patterns: ["*"]
@@ -35,6 +41,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: friday
+      time: "12:50"
+      timezone: "Etc/UTC"
     groups:
       nix:
         patterns: ["*"]
