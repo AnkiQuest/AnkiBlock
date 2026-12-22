@@ -46,7 +46,7 @@ class AnkiDroidApi(private val context: Context) {
     fun label(app: FlashcardApp): String = installed.label(app)
 
     /** Chosen app, re-checked (package, certificate, authority) before every use. */
-    private fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
+    fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
 
     private var cachedPackage: String? = null
     private var cachedAtMs = 0L
@@ -332,7 +332,7 @@ class AnkiDroidApi(private val context: Context) {
                 return Triple(learn, review, newC)
             }
         }
-        for (deck in listDecks()) {
+        for (deck in listDecks().decks) {
             val id = (deck["id"] as? Number)?.toLong() ?: continue
             if (id == deckId) {
                 val learn = (deck["learnCount"] as? Number)?.toInt() ?: 0
@@ -551,7 +551,10 @@ class AnkiDroidApi(private val context: Context) {
         return if (idx >= 0) cursor.getInt(idx) else 0
     }
 
-    fun listDecks(): List<Map<String, Any?>> {
+    /** Decks in method channel form, and the app they were read from. */
+    data class DeckListing(val app: FlashcardApp, val decks: List<Map<String, Any?>>)
+
+    fun listDecks(): DeckListing {
         requirePermissionOrThrow()
         val app = current() ?: throw AnkiDroidUnavailableException("No flashcard app is available")
         val cr = context.contentResolver
@@ -576,7 +579,7 @@ class AnkiDroidApi(private val context: Context) {
                 )
             }
         }
-        return out
+        return DeckListing(app, out)
     }
 
     private fun parseDeckCounts(raw: String?): Triple<Int, Int, Int> {

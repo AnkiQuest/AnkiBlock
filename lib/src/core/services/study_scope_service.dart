@@ -206,6 +206,12 @@ class StudyScopeService {
         StudyScope.initial;
   }
 
+  /// The scope of [app], or null if another app is in use now.
+  Future<StudyScope?> loadFor(String app) => _withScopes<StudyScope?>(
+        (prefs, scopes, key) async =>
+            key == app ? _decodeScope(scopes[key]) : null,
+      );
+
   /// Changes the scope of [app], the key of the app the user saw while
   /// choosing. Returns false, and saves nothing, if another app is in use now.
   Future<bool> _update(

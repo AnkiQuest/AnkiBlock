@@ -82,15 +82,24 @@ Future<int> resolveSessionTarget(WidgetRef ref) async {
 /// Starts a tracked practice session from inside AnkiBlock and opens the
 /// AnkiDroid reviewer. Cards count toward today's stats; no app is unlocked at
 /// the end (the blocked-app unlock flow lives entirely in the native gate).
+/// Nothing starts if the app was switched after its decks were listed.
 Future<StudySessionStart> startScopedStudySession({
   required WidgetRef ref,
-  required StudyScope scope,
-  required List<AnkiDroidDeck> decks,
   required int cardsRequired,
 }) async {
+  const notStarted =
+      StudySessionStart(openedAnki: false, seeded: 0, target: 0);
+  final (:app, :decks) = await ref.read(flashcardAppDecksProvider.future);
+  if (app == null) {
+    return notStarted;
+  }
+  final scope = await ref.read(studyScopeServiceProvider).loadFor(app);
+  if (scope == null) {
+    return notStarted;
+  }
   final allowedIds = scope.filterDeckIds(decks.map((d) => d.id));
   if (allowedIds.isEmpty) {
-    return const StudySessionStart(openedAnki: false, seeded: 0, target: 0);
+    return notStarted;
   }
 
   final launchDeckId = resolveLaunchDeckId(scope, decks, allowedIds);
@@ -102,12 +111,16 @@ Future<StudySessionStart> startScopedStudySession({
 
   await syncStudyScopeToNative(ref);
   final result = await apps.startDelegatedSession(
+    app: app,
     packageName: kPracticeStudyPackage,
     appName: 'Study',
     deckId: launchDeckId,
     deckIds: allowedIds,
     target: target,
   );
+  if (result == null) {
+    return notStarted;
+  }
 
   ref.read(delegatedProgressCreditFloorProvider.notifier).state = result.seeded;
   ref.read(delegatedSessionProgressProvider.notifier).state =

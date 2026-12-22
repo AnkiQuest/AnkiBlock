@@ -448,6 +448,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
 
     private fun tickStudyProgress() {
         val foreground = currentForegroundPackage
+        endSessionOfOtherApp()
         if (AppMonitorService.hasDelegatedSession(prefs)) {
             checkDelegatedProgress(foreground)
         } else {
@@ -456,6 +457,21 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
                 maybeStopStudyTracking()
             }
         }
+    }
+
+    /** A session counts cards of the app it started with, so choosing another app ends it. */
+    private fun endSessionOfOtherApp() {
+        if (!AppMonitorService.hasDelegatedSession(prefs)) {
+            return
+        }
+        // Unavailable for now, as while it updates: keep the session.
+        val app = ankiApi?.current() ?: return
+        if (DelegatedSessionStore(prefs).session(app) != null) {
+            return
+        }
+        Log.i(TAG, "clearing delegated session of another flashcard app")
+        AppMonitorService.clearDelegatedSession(this)
+        keyTrackers.clear()
     }
 
     private fun clearStaleDelegatedSession() {
@@ -623,12 +639,10 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun resolvePassiveDeckIds(api: AnkiDroidApi): List<Long> {
-        val scoped = AppMonitorService.parseScopeDeckIds(
-            prefs.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-        )
+        val scoped = DelegatedSessionStore(prefs).scopeDeckIds(api.current())
         if (scoped.isNotEmpty()) return scoped
         return try {
-            api.listDecks().mapNotNull { (it["id"] as? Number)?.toLong() }
+            api.listDecks().decks.mapNotNull { (it["id"] as? Number)?.toLong() }
         } catch (e: Exception) {
             Log.w(TAG, "passive deck fallback failed", e)
             emptyList()
@@ -691,9 +705,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (mode == AppMonitorService.STUDY_MODE_DUE_CARDS) {
             val api = ankiApi ?: return false
             if (!api.hasPermission()) return false
-            val deckIds = AppMonitorService.parseScopeDeckIds(
-                prefs.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-            )
+            val deckIds = DelegatedSessionStore(prefs).scopeDeckIds(api.current())
             if (deckIds.isEmpty()) return false
             return try {
                 aggregateDeckObligationDue(api, deckIds) <= 0
@@ -830,6 +842,10 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
                 Log.w(TAG, "reps poll failed", e)
                 0
             }
+        }
+        // The app was switched while its cards were read: these counts are not the session's.
+        if (DelegatedSessionStore(prefs).session(api.current()) == null) {
+            return
         }
         val prevReps = prefs.getInt(AppMonitorService.KEY_DELEGATED_LAST_REPS, 0)
         val effectiveReps = maxOf(repsBased, prevReps)

@@ -79,7 +79,7 @@ class TodayScreen extends ConsumerWidget {
             ref.invalidate(studyProgressProvider);
             ref.invalidate(studyCountsProvider);
             ref.invalidate(ankiDroidStatusProvider);
-            ref.invalidate(ankiDroidDecksProvider);
+            ref.invalidate(flashcardAppDecksProvider);
             ref.invalidate(blockRuleProvider);
             ref.read(installedAppsProvider.notifier).refresh();
           },
@@ -209,13 +209,9 @@ class _StudyHeroState extends ConsumerState<_StudyHero> {
     if (_launching) return;
     setState(() => _launching = true);
     try {
-      final scope = await ref.read(studyScopeProvider.future);
-      final decks = await ref.read(ankiDroidDecksProvider.future);
       final target = await resolveSessionTarget(ref);
       await startScopedStudySession(
         ref: ref,
-        scope: scope,
-        decks: decks,
         cardsRequired: target,
       );
     } finally {

@@ -26,6 +26,15 @@ class _FakeFlashcardApp extends AnkiDroidService {
   FlashcardAppOption selected = FlashcardAppOption.ankiDroid;
   bool allowChoice = true;
 
+  /// Runs after the status is read and before the decks are.
+  void Function()? beforeDecks;
+
+  @override
+  Future<FlashcardAppDecks> listAppDecks() async {
+    beforeDecks?.call();
+    return (app: selected.key, decks: [_deck(2, selected.key)]);
+  }
+
   @override
   Future<FlashcardAppState> getFlashcardApp() async => FlashcardAppState(
         phase: FlashcardAppPhase.ready,
@@ -130,6 +139,29 @@ void main() {
       expect(other.activeDeckId, isNull);
       final reloaded = await container.read(flashcardAppDecksProvider.future);
       expect(reloaded.app, FlashcardAppOption.ankiQuest.key);
+    });
+
+    test('a deck list names the app it was read from after a switch', () async {
+      final status = await container.read(ankiDroidStatusProvider.future);
+      expect(status.app.app, FlashcardAppOption.ankiDroid);
+      bridge.beforeDecks = () => bridge.selected = FlashcardAppOption.ankiQuest;
+
+      final listed = await container.read(flashcardAppDecksProvider.future);
+
+      expect(listed.decks.single.name, FlashcardAppOption.ankiQuest.key);
+      expect(listed.app, FlashcardAppOption.ankiQuest.key);
+    });
+
+    test('a scope is not combined with the decks of another app', () async {
+      await loadScope();
+      await service.setDeckEnabled(2, false, app: bridge.selected.key);
+      final listed = await container.read(flashcardAppDecksProvider.future);
+      final scope = await service.loadFor(listed.app!);
+      expect(scope!.filterDeckIds([2, 7]), [7]);
+
+      expect(await bridge.chooseFlashcardApp(FlashcardAppOption.ankiQuest), isTrue);
+
+      expect(await service.loadFor(listed.app!), isNull);
     });
 
     test('legacy preferences migrate once to the verified app', () async {

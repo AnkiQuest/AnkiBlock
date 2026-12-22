@@ -114,9 +114,7 @@ class GateOverlayManager(
             unlockGoal
         }
 
-        val scopeIds = AppMonitorService.parseScopeDeckIds(
-            p.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-        )
+        val scopeIds = DelegatedSessionStore(p).scopeDeckIds(ankiApi.current())
         val ankiReady = ankiApi.isInstalled() && ankiApi.hasPermission()
         val obligation = if (withAnki && ankiReady && scopeIds.isNotEmpty()) {
             var total = 0
@@ -371,9 +369,8 @@ class GateOverlayManager(
 
     private fun startStudy(pkg: String, appName: String) {
         val p = prefs
-        val deckIds = AppMonitorService.parseScopeDeckIds(
-            p.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-        )
+        val app = ankiApi.current()
+        val deckIds = DelegatedSessionStore(p).scopeDeckIds(app)
         if (deckIds.isEmpty()) {
             openAnkiBlock()
             return
@@ -396,6 +393,7 @@ class GateOverlayManager(
             }
             val result = AppMonitorService.startDelegatedSession(
                 service,
+                app,
                 pkg,
                 appName,
                 launchDeck,
@@ -403,6 +401,10 @@ class GateOverlayManager(
                 target,
             )
             mainHandler.post {
+                if (result["started"] != true) {
+                    openAnkiBlock()
+                    return@post
+                }
                 dismissInternal()
                 if (result["unlocked"] == true) {
                     // Recent bout already covered the goal; completion overlay

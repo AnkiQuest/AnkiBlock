@@ -112,21 +112,21 @@ final ankiDroidStatusProvider = FutureProvider<AnkiDroidStatus>((ref) async {
   return ref.watch(ankiDroidServiceProvider).getStatus();
 });
 
-/// Raw deck listing from AnkiDroid (with live counts).
-final ankiDroidDecksProvider =
-    FutureProvider<List<AnkiDroidDeck>>((ref) async {
+/// Raw deck listing (with live counts) and the app it came from. Invalidate
+/// this one to reload the decks.
+final flashcardAppDecksProvider =
+    FutureProvider<FlashcardAppDecks>((ref) async {
   final status = await ref.watch(ankiDroidStatusProvider.future);
-  if (!status.isReady) return const [];
-  return ref.watch(ankiDroidServiceProvider).listDecks();
+  if (!status.isReady) {
+    return kNoFlashcardAppDecks;
+  }
+  return ref.watch(ankiDroidServiceProvider).listAppDecks();
 });
 
-/// The deck listing with the key of the app it came from. Deck IDs mean
-/// nothing in another app, so a scope change made from the list names it.
-final flashcardAppDecksProvider =
-    FutureProvider<({String? app, List<AnkiDroidDeck> decks})>((ref) async {
-  final status = await ref.watch(ankiDroidStatusProvider.future);
-  final decks = await ref.watch(ankiDroidDecksProvider.future);
-  return (app: status.app.app?.key, decks: decks);
+/// The decks of [flashcardAppDecksProvider], for display only.
+final ankiDroidDecksProvider =
+    FutureProvider<List<AnkiDroidDeck>>((ref) async {
+  return (await ref.watch(flashcardAppDecksProvider.future)).decks;
 });
 
 // Study scope ----------------------------------------------------------------

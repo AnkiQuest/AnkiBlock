@@ -262,11 +262,10 @@ object AppMonitorService {
         editor.apply()
     }
 
-    fun setStudyScopeDeckIds(context: Context, deckIds: List<Long>) {
+    /** [app] is the one [deckIds] come from. */
+    fun setStudyScope(context: Context, app: FlashcardApp?, deckIds: List<Long>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString(KEY_SCOPE_DECK_IDS, deckIds.joinToString(","))
-            .apply()
+        DelegatedSessionStore(prefs).saveScope(app, deckIds)
     }
 
     fun getDailyGoalState(context: Context): Map<String, Any> {
@@ -352,21 +351,16 @@ object AppMonitorService {
             .apply()
     }
 
-    /** Active gate/practice session progress for Flutter UI restore. */
+    /** Active gate/practice session progress for Flutter UI restore; none if it is another flashcard app's. */
     fun getDelegatedSessionState(context: Context): Map<String, Any>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val pkg = prefs.getString(KEY_DELEGATED_PKG, null) ?: return null
-        if (pkg.isBlank()) return null
-        val target = prefs.getInt(KEY_DELEGATED_TARGET, 0).coerceAtLeast(1)
-        val seeded = prefs.getInt(KEY_DELEGATED_SEEDED, 0).coerceAtLeast(0)
-        val reps = prefs.getInt(KEY_DELEGATED_LAST_REPS, 0).coerceAtLeast(0)
-        val completed = (seeded + reps).coerceAtMost(target)
+        val session = DelegatedSessionStore(prefs).session(AnkiDroidApi(context).current()) ?: return null
         return mapOf(
-            "packageName" to pkg,
-            "appName" to (prefs.getString(KEY_DELEGATED_APP_NAME, pkg) ?: pkg),
-            "target" to target,
-            "seeded" to seeded,
-            "completed" to completed,
+            "packageName" to session.packageName,
+            "appName" to session.appName,
+            "target" to session.target,
+            "seeded" to session.seeded,
+            "completed" to session.completed,
         )
     }
 
@@ -407,10 +401,14 @@ object AppMonitorService {
      * Starts a delegated study session, or immediately unlocks when a recent
      * study bout already meets [target] (gate packages only).
      *
-     * @return map with `unlocked` (Boolean), `seeded` (Int), `target` (Int)
+     * [app] is the one [deckIds] come from. Nothing starts if another app is
+     * in use by now, or if the session cannot be saved.
+     *
+     * @return map with `started` (Boolean), `unlocked` (Boolean), `seeded` (Int), `target` (Int)
      */
     fun startDelegatedSession(
         context: Context,
+        app: FlashcardApp?,
         packageName: String,
         appName: String,
         deckId: Long,
@@ -425,6 +423,7 @@ object AppMonitorService {
         if (!isPractice && bout >= safeTarget) {
             tryUnlockFromRecentBout(context, packageName, appName, safeTarget)
             return mapOf(
+                "started" to true,
                 "unlocked" to true,
                 "seeded" to safeTarget,
                 "target" to safeTarget,
@@ -433,58 +432,41 @@ object AppMonitorService {
 
         val seed = if (isPractice) 0 else bout.coerceAtMost(safeTarget)
 
-        val existingPkg = prefs.getString(KEY_DELEGATED_PKG, null)
-        if (!isPractice &&
-            existingPkg == packageName &&
-            existingPkg != PRACTICE_PACKAGE &&
-            prefs.getInt(KEY_DELEGATED_TARGET, 0) == safeTarget
-        ) {
-            val existingSeeded = prefs.getInt(KEY_DELEGATED_SEEDED, 0)
-            val existingReps = prefs.getInt(KEY_DELEGATED_LAST_REPS, 0)
-            val existingCompleted =
-                (existingSeeded + existingReps).coerceAtMost(safeTarget)
-            if (existingCompleted > 0 && existingCompleted < safeTarget) {
-                Log.i(
-                    TAG,
-                    "delegated resume pkg=$packageName " +
-                        "completed=$existingCompleted/$safeTarget",
-                )
-                engine?.onDelegatedSessionSeeded(existingCompleted)
-                engine?.ensureStudyTrackingActive()
-                UnlockNotificationManager.postProgress(context, existingCompleted, safeTarget)
-                return mapOf(
-                    "unlocked" to false,
-                    "seeded" to existingCompleted,
-                    "target" to safeTarget,
-                )
-            }
+        val store = DelegatedSessionStore(prefs)
+        val wanted = DelegatedSessionStore.Session(packageName, appName, deckId, deckIds, safeTarget, seed)
+        val notStarted = mapOf("started" to false, "unlocked" to false, "seeded" to 0, "target" to safeTarget)
+        if (app == null || app != AnkiDroidApi(context).current()) {
+            Log.w(TAG, "delegated start refused: its flashcard app is not in use")
+            return notStarted
+        }
+
+        val existing = if (isPractice) null else store.resumable(app, wanted)
+        if (existing != null) {
+            Log.i(TAG, "delegated resume pkg=$packageName completed=${existing.completed}/$safeTarget")
+            engine?.onDelegatedSessionSeeded(existing.completed)
+            engine?.ensureStudyTrackingActive()
+            UnlockNotificationManager.postProgress(context, existing.completed, safeTarget)
+            return mapOf(
+                "started" to true,
+                "unlocked" to false,
+                "seeded" to existing.completed,
+                "target" to safeTarget,
+            )
         }
 
         engine?.resetDelegatedTrackers()
-
-        prefs.edit()
-            .putString(KEY_DELEGATED_PKG, packageName)
-            .putString(KEY_DELEGATED_APP_NAME, appName)
-            .putLong(KEY_DELEGATED_DECK_ID, deckId)
-            .putString(
-                KEY_DELEGATED_DECK_IDS,
-                deckIds.joinToString(","),
-            )
-            .putInt(KEY_DELEGATED_TARGET, safeTarget)
-            .putInt(KEY_DELEGATED_SEEDED, seed)
-            .putInt(KEY_DELEGATED_LAST_REPS, 0)
-            .putInt(KEY_DELEGATED_COMPLETE_STREAK, 0)
-            .putLong(KEY_DELEGATED_STARTED_AT, System.currentTimeMillis())
-            .remove(KEY_DELEGATED_CARD_KEYS)
-            .remove(KEY_DELEGATED_BASELINE)
-            .remove(KEY_DELEGATED_TRACKERS)
-            .commit()
+        if (!store.start(app, wanted, System.currentTimeMillis())) {
+            Log.e(TAG, "delegated start failed: the session could not be saved")
+            engine?.onDelegatedSessionEnded()
+            return notStarted
+        }
 
         engine?.onDelegatedSessionSeeded(seed)
         engine?.ensureStudyTrackingActive()
         UnlockNotificationManager.postProgress(context, seed, safeTarget)
         Log.i(TAG, "delegated start pkg=$packageName seed=$seed target=$safeTarget")
         return mapOf(
+            "started" to true,
             "unlocked" to false,
             "seeded" to seed,
             "target" to safeTarget,
@@ -493,20 +475,7 @@ object AppMonitorService {
 
     fun clearDelegatedSession(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs.edit()
-            .remove(KEY_DELEGATED_PKG)
-            .remove(KEY_DELEGATED_APP_NAME)
-            .remove(KEY_DELEGATED_DECK_ID)
-            .remove(KEY_DELEGATED_DECK_IDS)
-            .remove(KEY_DELEGATED_TARGET)
-            .remove(KEY_DELEGATED_BASELINE)
-            .remove(KEY_DELEGATED_CARD_KEYS)
-            .remove(KEY_DELEGATED_COMPLETE_STREAK)
-            .remove(KEY_DELEGATED_STARTED_AT)
-            .remove(KEY_DELEGATED_SEEDED)
-            .remove(KEY_DELEGATED_LAST_REPS)
-            .remove(KEY_DELEGATED_TRACKERS)
-            .apply()
+        DelegatedSessionStore(prefs).clear()
         engine?.onDelegatedSessionEnded()
     }
 

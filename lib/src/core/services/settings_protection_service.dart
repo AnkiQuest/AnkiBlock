@@ -88,14 +88,10 @@ class SettingsProtectionService {
   }
 
   Future<void> _launchStrictStudySession(WidgetRef ref) async {
-    final scope = await ref.read(studyScopeProvider.future);
-    final decks = await ref.read(ankiDroidDecksProvider.future);
     final rule = await ref.read(blockRuleProvider.future);
     final unlockGoal = rule?.cardsRequired ?? 10;
     await startScopedStudySession(
       ref: ref,
-      scope: scope,
-      decks: decks,
       cardsRequired: unlockGoal,
     );
   }

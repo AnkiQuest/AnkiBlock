@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.util.Calendar
@@ -185,7 +186,7 @@ class MainActivity : FlutterActivity() {
                     @Suppress("UNCHECKED_CAST")
                     val deckIds = (call.argument<List<*>>("deckIds") ?: emptyList<Any?>())
                         .mapNotNull { (it as? Number)?.toLong() }
-                    AppMonitorService.setStudyScopeDeckIds(this, deckIds)
+                    AppMonitorService.setStudyScope(this, flashcardApp(call), deckIds)
                     result.success(true)
                 }
                 "getDailyGoalState" -> {
@@ -204,6 +205,7 @@ class MainActivity : FlutterActivity() {
                         .mapNotNull { (it as? Number)?.toLong() }
                     val session = AppMonitorService.startDelegatedSession(
                         this,
+                        flashcardApp(call),
                         pkg,
                         appName,
                         deckId,
@@ -351,6 +353,10 @@ class MainActivity : FlutterActivity() {
         return cal.timeInMillis
     }
 
+    /** The app named by the `app` argument, if it is a known one. */
+    private fun flashcardApp(call: MethodCall): FlashcardApp? =
+        FlashcardApp.entries.firstOrNull { it.name == call.argument<String>("app") }
+
     /**
      * Sets up `com.ankiblock/ankidroid`, a MethodChannel that delegates each
      * call to [AnkiDroidApi]. We dispatch the blocking ContentProvider calls
@@ -371,8 +377,7 @@ class MainActivity : FlutterActivity() {
                     "requestPermission" -> api.requestPermission(result)
                     "getFlashcardApp" -> result.success(api.appState().toWire(api::label))
                     "chooseFlashcardApp", "installFlashcardApp" -> {
-                        val app = FlashcardApp.entries
-                            .firstOrNull { it.name == call.argument<String>("app") }
+                        val app = flashcardApp(call)
                         if (app == null) {
                             result.error("BAD_ARGS", "unknown flashcard app", null)
                             return@setMethodCallHandler
@@ -395,8 +400,9 @@ class MainActivity : FlutterActivity() {
                     "listDecks" -> {
                         Thread {
                             try {
-                                val decks = api.listDecks()
-                                runOnUiThread { result.success(decks) }
+                                val listing = api.listDecks()
+                                val wire = mapOf("app" to listing.app.name, "decks" to listing.decks)
+                                runOnUiThread { result.success(wire) }
                             } catch (e: AnkiDroidUnavailableException) {
                                 runOnUiThread {
                                     result.error("UNAVAILABLE", e.message, null)

@@ -52,6 +52,13 @@ class AnkiDroidUnavailable implements Exception {
   String toString() => 'AnkiDroidUnavailable: $message';
 }
 
+/// Decks with the key of the flashcard app they came from. Deck IDs mean
+/// nothing in another app, so whatever is done with them names it.
+typedef FlashcardAppDecks = ({String? app, List<AnkiDroidDeck> decks});
+
+const FlashcardAppDecks kNoFlashcardAppDecks =
+    (app: null, decks: <AnkiDroidDeck>[]);
+
 /// Talks to AnkiDroid via the `com.ankiblock/ankidroid` MethodChannel.
 ///
 /// Every method is a no-op / "false" on non-Android platforms so callers can
@@ -138,15 +145,29 @@ class AnkiDroidService {
     }
   }
 
-  Future<List<AnkiDroidDeck>> listDecks() async {
-    if (!_isSupportedPlatform) return const [];
+  Future<List<AnkiDroidDeck>> listDecks() async =>
+      (await listAppDecks()).decks;
+
+  /// The decks and the key of the app they were read from, in one answer:
+  /// asking for the app separately could name another one after a switch.
+  Future<FlashcardAppDecks> listAppDecks() async {
+    if (!_isSupportedPlatform) {
+      return kNoFlashcardAppDecks;
+    }
     try {
-      final result = await _channel.invokeMethod<List<dynamic>>('listDecks');
-      if (result == null) return const [];
-      return result
-          .whereType<Map>()
-          .map((m) => AnkiDroidDeck.fromMap(m))
-          .toList();
+      final result =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('listDecks');
+      if (result == null) {
+        return kNoFlashcardAppDecks;
+      }
+      final decks = result['decks'] as List<dynamic>? ?? const [];
+      return (
+        app: result['app'] as String?,
+        decks: decks
+            .whereType<Map>()
+            .map((m) => AnkiDroidDeck.fromMap(m))
+            .toList(),
+      );
     } on PlatformException catch (e) {
       throw _mapException(e);
     }

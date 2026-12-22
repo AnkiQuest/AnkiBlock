@@ -355,9 +355,14 @@ class AppsService {
     });
   }
 
-  Future<void> syncStudyScope({required List<int> deckIds}) async {
+  /// [app] is the key of the flashcard app [deckIds] come from.
+  Future<void> syncStudyScope({
+    required String? app,
+    required List<int> deckIds,
+  }) async {
     if (!Platform.isAndroid) return;
     await _channel.invokeMethod('syncStudyScope', {
+      'app': app,
       'deckIds': deckIds,
     });
   }
@@ -381,7 +386,10 @@ class AppsService {
 
   /// Starts a practice session tracked natively while the user reviews in
   /// AnkiDroid. Progress is counted from schedule card keys / reps only.
-  Future<DelegatedSessionStartResult> startDelegatedSession({
+  /// [app] is the key of the flashcard app [deckIds] come from. Returns null
+  /// if no session started, as when another app is in use now.
+  Future<DelegatedSessionStartResult?> startDelegatedSession({
+    required String app,
     required String packageName,
     required String appName,
     required int deckId,
@@ -392,6 +400,7 @@ class AppsService {
       return DelegatedSessionStartResult(seeded: 0, target: target);
     }
     final raw = await _channel.invokeMethod<dynamic>('startDelegatedSession', {
+      'app': app,
       'packageName': packageName,
       'appName': appName,
       'deckId': deckId,
@@ -399,6 +408,9 @@ class AppsService {
       'target': target,
     });
     if (raw is Map) {
+      if (raw['started'] != true) {
+        return null;
+      }
       return DelegatedSessionStartResult(
         seeded: (raw['seeded'] as num?)?.toInt() ?? 0,
         target: (raw['target'] as num?)?.toInt() ?? target,
