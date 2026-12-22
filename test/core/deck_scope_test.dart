@@ -81,15 +81,15 @@ void main() {
 
     test('single deck stays with its own app even when another deck has the same ID', () async {
       await loadScope();
-      await service.setMode(StudyScopeMode.single);
-      await service.setActiveDeck(2);
+      await service.setMode(StudyScopeMode.single, app: bridge.selected.key);
+      await service.setActiveDeck(2, app: bridge.selected.key);
       expect((await loadScope()).filterDeckIds([1, 2, 3]), [2]);
 
       final other = await switchApp(FlashcardAppOption.ankiQuest);
       expect(other.activeDeckId, isNull);
       expect(other.filterDeckIds([2, 7]), [2, 7]);
-      await service.setMode(StudyScopeMode.single);
-      await service.setActiveDeck(7);
+      await service.setMode(StudyScopeMode.single, app: bridge.selected.key);
+      await service.setActiveDeck(7, app: bridge.selected.key);
 
       final original = await switchApp(FlashcardAppOption.ankiDroid);
       expect(original.filterDeckIds([1, 2, 3]), [2]);
@@ -99,18 +99,37 @@ void main() {
 
     test('disabled decks stay with their own app', () async {
       await loadScope();
-      await service.setDeckEnabled(2, false);
+      await service.setDeckEnabled(2, false, app: bridge.selected.key);
       expect((await loadScope()).filterDeckIds([1, 2, 3]), [1, 3]);
 
       final other = await switchApp(FlashcardAppOption.ankiQuest);
       expect(other.disabledDeckIds, isEmpty);
       expect(other.filterDeckIds([2, 7]), [2, 7]);
-      await service.setDeckEnabled(7, false);
+      await service.setDeckEnabled(7, false, app: bridge.selected.key);
 
       final original = await switchApp(FlashcardAppOption.ankiDroid);
       expect(original.filterDeckIds([1, 2, 3]), [1, 3]);
       final restored = await switchApp(FlashcardAppOption.ankiQuest);
       expect(restored.filterDeckIds([2, 7]), [2]);
+    });
+
+    test('a choice from the old deck list is not saved for the new app', () async {
+      await loadScope();
+      final listed = await container.read(flashcardAppDecksProvider.future);
+      expect(listed.app, FlashcardAppOption.ankiDroid.key);
+      expect(await bridge.chooseFlashcardApp(FlashcardAppOption.ankiQuest), isTrue);
+
+      final app = listed.app!;
+      expect(await service.setDeckEnabled(2, false, app: app), isFalse);
+      expect(await service.setActiveDeck(2, app: app), isFalse);
+      expect(await service.disableAll([1, 2], app: app), isFalse);
+
+      container.invalidate(ankiDroidStatusProvider);
+      final other = await loadScope();
+      expect(other.disabledDeckIds, isEmpty);
+      expect(other.activeDeckId, isNull);
+      final reloaded = await container.read(flashcardAppDecksProvider.future);
+      expect(reloaded.app, FlashcardAppOption.ankiQuest.key);
     });
 
     test('legacy preferences migrate once to the verified app', () async {
@@ -136,7 +155,7 @@ void main() {
 
     test('failed app choice keeps the original scope', () async {
       await loadScope();
-      await service.setDeckEnabled(2, false);
+      await service.setDeckEnabled(2, false, app: bridge.selected.key);
       bridge.allowChoice = false;
       expect(await bridge.chooseFlashcardApp(FlashcardAppOption.ankiQuest), isFalse);
       container.invalidate(ankiDroidStatusProvider);

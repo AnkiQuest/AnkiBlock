@@ -134,15 +134,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     try {
       final status = await ref.read(ankiDroidStatusProvider.future);
       if (!status.isReady) return;
-      final decks = await ref.read(ankiDroidDecksProvider.future);
-      if (decks.isEmpty) return;
+      final (:app, :decks) = await ref.read(flashcardAppDecksProvider.future);
+      if (app == null || decks.isEmpty) return;
       final withDue = decks.where((d) => d.obligationDue > 0).toList();
       if (withDue.isEmpty) return;
       _autoSelectedDueDecks = true;
       final svc = ref.read(studyScopeServiceProvider);
       final disabled =
           decks.where((d) => d.obligationDue == 0).map((d) => d.id).toSet();
-      await svc.setDisabledDeckIds(disabled);
+      if (!await svc.setDisabledDeckIds(disabled, app: app)) {
+        // Another app was chosen meanwhile: the next call uses its decks.
+        _autoSelectedDueDecks = false;
+        ref.invalidate(ankiDroidStatusProvider);
+        return;
+      }
       ref.invalidate(studyScopeProvider);
       ref.invalidate(studyCountsProvider);
       await syncStudyScopeToNative(ref);

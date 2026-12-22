@@ -120,6 +120,15 @@ final ankiDroidDecksProvider =
   return ref.watch(ankiDroidServiceProvider).listDecks();
 });
 
+/// The deck listing with the key of the app it came from. Deck IDs mean
+/// nothing in another app, so a scope change made from the list names it.
+final flashcardAppDecksProvider =
+    FutureProvider<({String? app, List<AnkiDroidDeck> decks})>((ref) async {
+  final status = await ref.watch(ankiDroidStatusProvider.future);
+  final decks = await ref.watch(ankiDroidDecksProvider.future);
+  return (app: status.app.app?.key, decks: decks);
+});
+
 // Study scope ----------------------------------------------------------------
 
 final studyScopeServiceProvider = Provider<StudyScopeService>((ref) {

@@ -206,23 +206,32 @@ class StudyScopeService {
         StudyScope.initial;
   }
 
-  Future<void> _update(StudyScope Function(StudyScope) change) async {
+  /// Changes the scope. [app] is the key of the app the user saw while choosing.
+  Future<bool> _update(
+    String app,
+    StudyScope Function(StudyScope) change,
+  ) async {
     final saved = await _withScopes<bool>((prefs, scopes, key) async {
       final current = _decodeScope(scopes[key]);
       scopes[key] = _encodeScope(change(current));
       await _writeScopes(prefs, scopes);
       return true;
     });
-    if (saved != true) {
+    if (saved == null) {
       throw StateError('No verified flashcard app');
     }
+    return saved;
   }
 
-  Future<void> setMode(StudyScopeMode mode) =>
-      _update((current) => current.copyWith(mode: mode));
+  Future<bool> setMode(StudyScopeMode mode, {required String app}) =>
+      _update(app, (current) => current.copyWith(mode: mode));
 
-  Future<void> setDeckEnabled(int deckId, bool enabled) =>
-      _update((current) {
+  Future<bool> setDeckEnabled(
+    int deckId,
+    bool enabled, {
+    required String app,
+  }) =>
+      _update(app, (current) {
         final next = Set<int>.from(current.disabledDeckIds);
         if (enabled) {
           next.remove(deckId);
@@ -232,18 +241,20 @@ class StudyScopeService {
         return current.copyWith(disabledDeckIds: next);
       });
 
-  Future<void> setActiveDeck(int? deckId) => _update(
+  Future<bool> setActiveDeck(int? deckId, {required String app}) => _update(
+        app,
         (current) => current.copyWith(
           activeDeckId: deckId,
           clearActiveDeckId: deckId == null,
         ),
       );
 
-  Future<void> enableAll() => setDisabledDeckIds(<int>{});
+  Future<bool> enableAll({required String app}) =>
+      setDisabledDeckIds(<int>{}, app: app);
 
-  Future<void> disableAll(Iterable<int> allDeckIds) =>
-      setDisabledDeckIds(allDeckIds.toSet());
+  Future<bool> disableAll(Iterable<int> allDeckIds, {required String app}) =>
+      setDisabledDeckIds(allDeckIds.toSet(), app: app);
 
-  Future<void> setDisabledDeckIds(Set<int> ids) =>
-      _update((current) => current.copyWith(disabledDeckIds: ids));
+  Future<bool> setDisabledDeckIds(Set<int> ids, {required String app}) =>
+      _update(app, (current) => current.copyWith(disabledDeckIds: ids));
 }
