@@ -206,12 +206,16 @@ class StudyScopeService {
         StudyScope.initial;
   }
 
-  /// Changes the scope. [app] is the key of the app the user saw while choosing.
+  /// Changes the scope of [app], the key of the app the user saw while
+  /// choosing. Returns false, and saves nothing, if another app is in use now.
   Future<bool> _update(
     String app,
     StudyScope Function(StudyScope) change,
   ) async {
     final saved = await _withScopes<bool>((prefs, scopes, key) async {
+      if (key != app) {
+        return false;
+      }
       final current = _decodeScope(scopes[key]);
       scopes[key] = _encodeScope(change(current));
       await _writeScopes(prefs, scopes);
