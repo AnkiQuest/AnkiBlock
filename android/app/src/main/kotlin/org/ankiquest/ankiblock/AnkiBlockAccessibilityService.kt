@@ -76,11 +76,10 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
 
     private var currentForegroundPackage: String? = null
     private var lastEventDiagnosticsMs = 0L
-    private val keyTrackers = mutableMapOf<String, AnkiDroidApi.KeyTracker>()
-    private val passiveKeyTrackers = mutableMapOf<String, AnkiDroidApi.KeyTracker>()
+    private val keyTrackers = mutableMapOf<String, KeyTracker>()
+    private lateinit var passiveStudy: PassiveStudyTracker
     private var lastReportedProgress = -1
     private var delegatedCompleteStreak = 0
-    private var lastPassiveWatching = false
     private var lastStudyDayRolloverCheckMs = 0L
     private var studyTrackingActive = false
     private var contentObserverRegistered = false
@@ -160,6 +159,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         prefs = getSharedPreferences(AppMonitorService.PREFS, MODE_PRIVATE)
         val api = AnkiDroidApi(applicationContext)
         ankiApi = api
+        passiveStudy = PassiveStudyTracker(prefs, api)
         overlayManager = CompletionOverlayManager(this)
         gateOverlay = GateOverlayManager(this, api)
         AppMonitorService.bindEngine(this)
@@ -404,10 +404,6 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(studyTickRunnable)
         cancelStudySafetyTick()
         unregisterAnkiObserver()
-        if (lastPassiveWatching) {
-            consolidatePassiveTrackers()
-            lastPassiveWatching = false
-        }
         Log.i(TAG, "study tracking stopped")
     }
 
@@ -569,57 +565,27 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
     }
 
     private fun checkPassiveStudy(foreground: String?) {
-        if (foreground != ankiPackage) {
-            if (lastPassiveWatching) {
-                consolidatePassiveTrackers()
-                lastPassiveWatching = false
-            }
-            return
-        }
+        if (foreground != ankiPackage) return
 
         val api = ankiApi ?: return
+        val app = api.current() ?: return
         if (!api.hasPermission()) {
             Log.w(TAG, "passive skipped — AnkiDroid READ_WRITE_DATABASE not granted")
             return
         }
 
-        lastPassiveWatching = true
         ensurePassiveStudyDay()
-        val deckIds = resolvePassiveDeckIds(api)
+        val deckIds = resolvePassiveDeckIds(api, app)
         if (deckIds.isEmpty()) return
 
-        ensureMultiDeckSnapshot(
-            api,
-            deckIds,
-            AppMonitorService.KEY_PASSIVE_CARD_KEYS,
-            passiveKeyTrackers,
-            AppMonitorService.PASSIVE_SNAPSHOT_LIMIT,
-        )
-        expandMultiDeckKeys(
-            api,
-            deckIds,
-            AppMonitorService.KEY_PASSIVE_CARD_KEYS,
-            passiveKeyTrackers,
-            AppMonitorService.PASSIVE_SNAPSHOT_LIMIT,
-        )
-
-        val keys = prefs.getString(AppMonitorService.KEY_PASSIVE_CARD_KEYS, null)
-            ?.split(",")
-            ?.filter { it.isNotBlank() }
-            ?: return
-        if (keys.isEmpty()) return
-
         val credited = try {
-            api.countValidReviews(keys, passiveKeyTrackers)
+            passiveStudy.newReviews(app, deckIds)
         } catch (e: Exception) {
             Log.w(TAG, "passive reps poll failed", e)
             return
         }
         if (credited <= 0) return
 
-        for (tracker in passiveKeyTrackers.values) {
-            tracker.credited = 0
-        }
         AppMonitorService.recordStudyBoutCredit(prefs, credited)
         val prevTotal = prefs.getInt(AppMonitorService.KEY_PASSIVE_CREDITED_TOTAL, 0)
         val newTotal = prevTotal + credited
@@ -638,11 +604,13 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun resolvePassiveDeckIds(api: AnkiDroidApi): List<Long> {
-        val scoped = DelegatedSessionStore(prefs).scopeDeckIds(api.current())
+    private fun resolvePassiveDeckIds(api: AnkiDroidApi, app: FlashcardApp): List<Long> {
+        val scoped = DelegatedSessionStore(prefs).scopeDeckIds(app)
         if (scoped.isNotEmpty()) return scoped
         return try {
-            api.listDecks().decks.mapNotNull { (it["id"] as? Number)?.toLong() }
+            val listing = api.listDecks()
+            if (listing.app != app) return emptyList()
+            listing.decks.mapNotNull { (it["id"] as? Number)?.toLong() }
         } catch (e: Exception) {
             Log.w(TAG, "passive deck fallback failed", e)
             emptyList()
@@ -653,25 +621,13 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         val today = AppMonitorService.studyDayKey()
         val stored = prefs.getString(AppMonitorService.KEY_PASSIVE_STUDY_DAY, null)
         if (stored == today) return
-        consolidatePassiveTrackers()
-        passiveKeyTrackers.clear()
+        passiveStudy.reset()
         prefs.edit()
             .putString(AppMonitorService.KEY_PASSIVE_STUDY_DAY, today)
-            .remove(AppMonitorService.KEY_PASSIVE_CARD_KEYS)
             .putInt(AppMonitorService.KEY_PASSIVE_CREDITED_TOTAL, 0)
             .putInt(AppMonitorService.KEY_PASSIVE_APPLIED_TO_DAILY, 0)
             .apply()
         AppMonitorService.consumeStudyBout(prefs)
-    }
-
-    private fun consolidatePassiveTrackers() {
-        val sum = passiveKeyTrackers.values.sumOf { it.credited }
-        if (sum <= 0) return
-        val total = prefs.getInt(AppMonitorService.KEY_PASSIVE_CREDITED_TOTAL, 0) + sum
-        prefs.edit().putInt(AppMonitorService.KEY_PASSIVE_CREDITED_TOTAL, total).apply()
-        for (tracker in passiveKeyTrackers.values) {
-            tracker.credited = 0
-        }
     }
 
     private fun resolveDelegatedDeckIds(): List<Long> {
@@ -717,59 +673,6 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         return AppMonitorService.isDailyGoalComplete(prefs)
     }
 
-    private fun ensureMultiDeckSnapshot(
-        api: AnkiDroidApi,
-        deckIds: List<Long>,
-        keysPrefKey: String,
-        trackers: MutableMap<String, AnkiDroidApi.KeyTracker>,
-        perDeckLimit: Int,
-    ) {
-        val existing = prefs.getString(keysPrefKey, null)
-        if (!existing.isNullOrBlank()) {
-            if (trackers.isEmpty()) {
-                seedTrackers(
-                    api,
-                    existing.split(",").filter { it.isNotBlank() },
-                    trackers,
-                )
-            }
-            return
-        }
-        val keys = linkedSetOf<String>()
-        for (deckId in deckIds) {
-            keys.addAll(api.scheduleCardKeys(deckId, perDeckLimit))
-        }
-        if (keys.isEmpty()) return
-        seedTrackers(api, keys.toList(), trackers)
-        prefs.edit()
-            .putString(keysPrefKey, keys.joinToString(","))
-            .apply()
-        Log.i(TAG, "multi-deck snapshot decks=$deckIds keys=${keys.size}")
-    }
-
-    private fun expandMultiDeckKeys(
-        api: AnkiDroidApi,
-        deckIds: List<Long>,
-        keysPrefKey: String,
-        trackers: MutableMap<String, AnkiDroidApi.KeyTracker>,
-        perDeckLimit: Int,
-    ) {
-        val raw = prefs.getString(keysPrefKey, null) ?: return
-        val tracked = raw.split(",").filter { it.isNotBlank() }.toMutableSet()
-        val fresh = linkedSetOf<String>()
-        for (deckId in deckIds) {
-            fresh.addAll(api.scheduleCardKeys(deckId, perDeckLimit))
-        }
-        val added = fresh - tracked
-        if (added.isEmpty()) return
-        tracked.addAll(added)
-        seedTrackers(api, added.toList(), trackers, clearExisting = false)
-        prefs.edit()
-            .putString(keysPrefKey, tracked.joinToString(","))
-            .apply()
-        Log.d(TAG, "expanded multi-deck snapshot +${added.size} keys (total ${tracked.size})")
-    }
-
     private fun checkDelegatedProgress(foreground: String?) {
         var activePkg = foreground
         if (activePkg == null && AppMonitorService.hasDelegatedSession(prefs)) {
@@ -809,25 +712,12 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             delegatedTrackersLoaded = true
         }
 
-        ensureMultiDeckSnapshot(
-            api,
-            deckIds,
+        val initialKeys = api.trackDecks(
+            prefs,
             AppMonitorService.KEY_DELEGATED_CARD_KEYS,
-            keyTrackers,
-            AppMonitorService.PASSIVE_SNAPSHOT_LIMIT,
-        )
-        expandMultiDeckKeys(
-            api,
             deckIds,
-            AppMonitorService.KEY_DELEGATED_CARD_KEYS,
             keyTrackers,
-            AppMonitorService.PASSIVE_SNAPSHOT_LIMIT,
         )
-
-        val initialKeys = prefs.getString(AppMonitorService.KEY_DELEGATED_CARD_KEYS, null)
-            ?.split(",")
-            ?.filter { it.isNotBlank() }
-            ?: emptyList()
 
         val seeded = prefs.getInt(AppMonitorService.KEY_DELEGATED_SEEDED, 0).coerceAtLeast(0)
         val repsBased = if (initialKeys.isEmpty()) {
@@ -937,26 +827,6 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
             packageName = pkg,
             cardsCompleted = completed,
         )
-    }
-
-    private fun seedTrackers(
-        api: AnkiDroidApi,
-        keys: List<String>,
-        into: MutableMap<String, AnkiDroidApi.KeyTracker>,
-        clearExisting: Boolean = true,
-    ) {
-        if (clearExisting) into.clear()
-        for (key in keys) {
-            if (into.containsKey(key)) continue
-            val (noteId, cardOrd) = api.parseCardKey(key) ?: continue
-            val card = api.queryCard(noteId, cardOrd) ?: continue
-            into[key] = AnkiDroidApi.KeyTracker(
-                lastReps = card.reps,
-                lastLapses = card.lapses,
-                lastDue = card.due,
-                lastType = card.type,
-            )
-        }
     }
 
     private fun checkBlockedAppGate(pkg: String) {

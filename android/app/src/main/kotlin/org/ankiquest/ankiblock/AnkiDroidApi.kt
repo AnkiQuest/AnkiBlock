@@ -26,7 +26,7 @@ import org.json.JSONArray
  * hard-code them rather than pulling in the AnkiDroid API AAR so the build
  * stays free of an extra Maven dependency.
  */
-class AnkiDroidApi(private val context: Context) {
+class AnkiDroidApi(private val context: Context) : CardSource {
 
     private val activity: Activity?
         get() = context as? Activity
@@ -46,7 +46,7 @@ class AnkiDroidApi(private val context: Context) {
     fun label(app: FlashcardApp): String = installed.label(app)
 
     /** Chosen app, re-checked (package, certificate, authority) before every use. */
-    fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
+    override fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
 
     private var cachedPackage: String? = null
     private var cachedAtMs = 0L
@@ -100,41 +100,7 @@ class AnkiDroidApi(private val context: Context) {
         private const val CARD_QUEUE = "queue"
         private const val CARD_DUE = "due"
         private const val CARD_INTERVAL = "interval"
-
-        /** Anki card type codes from the collection. */
-        const val CARD_TYPE_NEW = 0
-        const val CARD_TYPE_LEARNING = 1
-        const val CARD_TYPE_REVIEW = 2
-        const val CARD_TYPE_RELEARNING = 3
-
-        /**
-         * Learning/relearning Again reschedules due within a few minutes.
-         * Hard/Good/Easy push the due horizon further out.
-         */
-        const val AGAIN_LEARNING_MAX_DUE_SECONDS = 180L
     }
-
-    data class CardSnapshot(
-        val reps: Int,
-        val lapses: Int,
-        val type: Int,
-        val queue: Int,
-        val due: Long,
-        val interval: Int = 0,
-    )
-
-    /**
-     * Tracks per-card reps/lapses while the user studies in AnkiDroid so we can
-     * ignore "Again" presses (lapse++) and learning-cycle Agains that re-enter
-     * the schedule shortly after leaving it.
-     */
-    data class KeyTracker(
-        var lastReps: Int,
-        var lastLapses: Int,
-        var lastDue: Long = 0L,
-        var lastType: Int = CARD_TYPE_NEW,
-        var credited: Int = 0,
-    )
 
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -242,7 +208,7 @@ class AnkiDroidApi(private val context: Context) {
 
     private var pathScheduleSupported: Boolean? = null
 
-    fun scheduleCardKeys(deckId: Long, limit: Int): List<String> {
+    override fun scheduleCardKeys(deckId: Long, limit: Int): List<String> {
         if (!hasPermission()) return emptyList()
         val schedule = scheduleUri() ?: return emptyList()
         val keys = linkedSetOf<String>()
@@ -344,14 +310,6 @@ class AnkiDroidApi(private val context: Context) {
         return null
     }
 
-    fun parseCardKey(key: String): Pair<Long, Int>? {
-        val parts = key.split(":")
-        if (parts.size != 2) return null
-        val noteId = parts[0].toLongOrNull() ?: return null
-        val cardOrd = parts[1].toIntOrNull() ?: return null
-        return noteId to cardOrd
-    }
-
     fun cardKey(noteId: Long, cardOrd: Int): String = "$noteId:$cardOrd"
 
     /**
@@ -401,7 +359,7 @@ class AnkiDroidApi(private val context: Context) {
         CARD_INTERVAL,
     )
 
-    fun queryCard(noteId: Long, cardOrd: Int): CardSnapshot? {
+    override fun queryCard(noteId: Long, cardOrd: Int): CardSnapshot? {
         val app = current() ?: return null
         if (!hasPermission()) return null
         val cr = context.contentResolver
@@ -458,87 +416,6 @@ class AnkiDroidApi(private val context: Context) {
             due = longColumn(c, CARD_DUE),
             interval = intColumn(c, CARD_INTERVAL),
         )
-    }
-
-    /**
-     * True when the answer should count as studied: Hard, Good, or Easy — not Again.
-     *
-     * Review Again increments lapses. Learning/relearning Again reschedules due
-     * within a few minutes without bumping lapses.
-     */
-    private fun shouldCreditStudy(
-        card: CardSnapshot,
-        tracker: KeyTracker,
-        lapseInc: Int,
-    ): Boolean {
-        if (lapseInc > 0) return false
-
-        when (card.type) {
-            CARD_TYPE_REVIEW -> return true
-            CARD_TYPE_LEARNING, CARD_TYPE_RELEARNING -> {
-                val nowSec = System.currentTimeMillis() / 1000
-                val secondsUntilDue = card.due - nowSec
-                if (secondsUntilDue in 0 until AGAIN_LEARNING_MAX_DUE_SECONDS) {
-                    return false
-                }
-                if (card.due >= tracker.lastDue + AGAIN_LEARNING_MAX_DUE_SECONDS) {
-                    return true
-                }
-                return secondsUntilDue >= AGAIN_LEARNING_MAX_DUE_SECONDS
-            }
-            else -> return true
-        }
-    }
-
-    /**
-     * Counts cards studied toward the daily / session target.
-     *
-     * Hard, Good, and Easy count; Again does not (review lapse++, or learning
-     * cards rescheduled within [AGAIN_LEARNING_MAX_DUE_SECONDS]).
-     */
-    fun countValidReviews(
-        snapshotKeys: List<String>,
-        trackers: MutableMap<String, KeyTracker>,
-    ): Int {
-        if (snapshotKeys.isEmpty()) return 0
-
-        for (key in snapshotKeys) {
-            val (noteId, cardOrd) = parseCardKey(key) ?: continue
-            val card = queryCard(noteId, cardOrd)
-            val tracker = trackers.getOrPut(key) {
-                KeyTracker(
-                    lastReps = card?.reps ?: 0,
-                    lastLapses = card?.lapses ?: 0,
-                    lastDue = card?.due ?: 0L,
-                    lastType = card?.type ?: CARD_TYPE_NEW,
-                )
-            }
-            if (card == null) continue
-
-            if (card.reps <= tracker.lastReps) continue
-
-            val repDelta = card.reps - tracker.lastReps
-            val lapseInc = card.lapses - tracker.lastLapses
-
-            // Stale baseline (e.g. first poll after upgrading query path).
-            if (repDelta > 1) {
-                tracker.lastReps = card.reps
-                tracker.lastLapses = card.lapses
-                tracker.lastDue = card.due
-                tracker.lastType = card.type
-                continue
-            }
-
-            if (shouldCreditStudy(card, tracker, lapseInc)) {
-                tracker.credited += 1
-            }
-            tracker.lastReps = card.reps
-            tracker.lastLapses = card.lapses
-            tracker.lastDue = card.due
-            tracker.lastType = card.type
-        }
-
-        return trackers.values.sumOf { it.credited }
     }
 
     private fun longColumn(cursor: android.database.Cursor, name: String): Long {
