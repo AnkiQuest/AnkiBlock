@@ -13,11 +13,11 @@ dependencies:
 
   # UI
   cupertino_icons: ^2.0.0
-  google_fonts: ^8.2.1
+  google_fonts: ^9.0.0
 
   # State & navigation
-  flutter_riverpod: ^3.4.3
-  go_router: ^14.2.7
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
 
   # Database
   drift: ^2.20.2
@@ -40,7 +40,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  build_runner: ^2.17.1
+  build_runner: ^2.17.2
   drift_dev: ^2.20.2
 
 flutter:
