@@ -226,6 +226,7 @@ void main() {
     Future<void> excludeAnkiDroidDeck() async {
       await loadScope();
       await service.setDeckEnabled(2, false, app: bridge.installation);
+      await loadScope();
       bridge.due = 9;
       expect(
         (await container.read(studyCountsProvider.future)).studyable,
