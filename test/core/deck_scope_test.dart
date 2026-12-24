@@ -26,19 +26,37 @@ class _FakeFlashcardApp extends AnkiDroidService {
   FlashcardAppOption selected = FlashcardAppOption.ankiDroid;
   bool allowChoice = true;
 
+  /// When the selected app was first installed; an update keeps it.
+  int installedAt = 0;
+
+  String get installation =>
+      installedAt == 0 ? selected.key : '${selected.key}@$installedAt';
+
+  /// Cards due in deck 2 of the selected app.
+  int due = 0;
+
   /// Runs after the status is read and before the decks are.
   void Function()? beforeDecks;
+
+  /// Runs once the decks are read, before anything else is.
+  void Function()? afterDecks;
 
   @override
   Future<FlashcardAppDecks> listAppDecks() async {
     beforeDecks?.call();
-    return (app: selected.key, decks: [_deck(2, selected.key)]);
+    final listed = (
+      app: installation,
+      decks: [_deck(2, selected.key, due: due)],
+    );
+    afterDecks?.call();
+    return listed;
   }
 
   @override
   Future<FlashcardAppState> getFlashcardApp() async => FlashcardAppState(
         phase: FlashcardAppPhase.ready,
         app: selected,
+        installation: installation,
         candidates: FlashcardAppOption.all,
       );
 
@@ -162,6 +180,81 @@ void main() {
       expect(await bridge.chooseFlashcardApp(FlashcardAppOption.ankiQuest), isTrue);
 
       expect(await service.loadFor(listed.app!), isNull);
+    });
+
+    test('an app installed again starts with every deck', () async {
+      bridge.installedAt = 1;
+      final old = bridge.installation;
+      expect(await service.setMode(StudyScopeMode.single, app: old), isTrue);
+      expect(await service.setActiveDeck(2, app: old), isTrue);
+
+      // An update keeps the installation and the choice.
+      expect((await switchApp(bridge.selected)).filterDeckIds([2, 7]), [2]);
+
+      bridge.installedAt = 5;
+      final fresh = await switchApp(bridge.selected);
+      expect(fresh.activeDeckId, isNull);
+      expect(fresh.filterDeckIds([2, 7]), [2, 7]);
+    });
+
+    test('a deck list from before a reinstall is refused', () async {
+      bridge.installedAt = 1;
+      final listed = await container.read(flashcardAppDecksProvider.future);
+      expect(await service.loadFor(listed.app!), isNotNull);
+
+      bridge.installedAt = 5;
+
+      expect(await service.loadFor(listed.app!), isNull);
+      expect(await service.setDeckEnabled(2, false, app: listed.app!), isFalse);
+      expect((await loadScope()).disabledDeckIds, isEmpty);
+    });
+
+    test('migrated settings stay with the installation they moved to', () async {
+      SharedPreferences.setMockInitialValues({
+        'ankidroid_scope_mode': 'single',
+        'ankidroid_scope_active_deck_id': 2,
+      });
+      bridge.installedAt = 1;
+      expect((await loadScope()).activeDeckId, 2);
+      expect((await loadScope()).activeDeckId, 2);
+
+      bridge.installedAt = 5;
+      expect((await loadScope()).activeDeckId, isNull);
+    });
+
+    /// AnkiDroid leaves out its deck 2, AnkiQuest counts its own deck 2.
+    Future<void> excludeAnkiDroidDeck() async {
+      await loadScope();
+      await service.setDeckEnabled(2, false, app: bridge.installation);
+      bridge.due = 9;
+      expect(
+        (await container.read(studyCountsProvider.future)).studyable,
+        0,
+      );
+      container.invalidate(studyCountsProvider);
+    }
+
+    void switchToAnkiQuest() {
+      bridge.selected = FlashcardAppOption.ankiQuest;
+      bridge.due = 30;
+    }
+
+    test('counts use the scope of the app the decks came from', () async {
+      await excludeAnkiDroidDeck();
+      bridge.beforeDecks = switchToAnkiQuest;
+
+      final counts = await container.read(studyCountsProvider.future);
+
+      expect(counts.studyable, 30);
+    });
+
+    test('counts start over if the app changes after its decks are read', () async {
+      await excludeAnkiDroidDeck();
+      bridge.afterDecks = switchToAnkiQuest;
+
+      final counts = await container.read(studyCountsProvider.future);
+
+      expect(counts.studyable, 30);
     });
 
     test('legacy preferences migrate once to the verified app', () async {

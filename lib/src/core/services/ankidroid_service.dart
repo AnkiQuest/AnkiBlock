@@ -176,7 +176,6 @@ class AnkiDroidService {
   /// Aggregated (learn / review / new) counts across the decks selected by
   /// [scope]. Used by the Today screen, the study gate, and the deck picker.
   Future<AnkiDroidCounts> getCountsForScope(StudyScope scope) async {
-    if (!_isSupportedPlatform) return AnkiDroidCounts.zero;
     final all = await listDecks();
     final allowed = scope.filterDeckIds(all.map((d) => d.id)).toSet();
     if (allowed.isEmpty) return AnkiDroidCounts.zero;

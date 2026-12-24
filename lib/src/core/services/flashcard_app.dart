@@ -57,12 +57,18 @@ class FlashcardAppState {
   /// Set only when [phase] is [FlashcardAppPhase.ready].
   final FlashcardAppOption? app;
 
+  /// Key of the installation of [app] in use; its decks and the scope saved
+  /// for them name it. Another one after the app was removed and installed
+  /// again, the same one after an update.
+  final String? installation;
+
   /// Installed apps that passed the provider check.
   final List<FlashcardAppOption> candidates;
 
   const FlashcardAppState({
     required this.phase,
     this.app,
+    this.installation,
     this.candidates = const [],
   });
 
@@ -82,6 +88,7 @@ class FlashcardAppState {
     return FlashcardAppState(
       phase: phase,
       app: app is Map ? FlashcardAppOption.fromMap(app) : null,
+      installation: m['installation'] as String?,
       candidates: candidates is List
           ? candidates
               .whereType<Map>()
