@@ -5,8 +5,9 @@ package org.ankiquest.ankiblock
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private val ANKIDROID = FlashcardApp.ANKIDROID
-private val ANKIQUEST = FlashcardApp.ANKIQUEST
+private val ANKIDROID = Installation(FlashcardApp.ANKIDROID, firstInstalledMs = 1)
+private val ANKIQUEST = Installation(FlashcardApp.ANKIQUEST, firstInstalledMs = 2)
+private val ANKIQUEST_AGAIN = ANKIQUEST.copy(firstInstalledMs = 3)
 
 class PassiveStudyTrackerTest {
 
@@ -72,6 +73,35 @@ class PassiveStudyTrackerTest {
     }
 
     @Test
+    fun `the same card key after installing the app again is not a review`() {
+        cards.app = ANKIQUEST
+        cards.set(ANKIQUEST, "100:0", reps = 4)
+        cards.set(ANKIQUEST_AGAIN, "100:0", reps = 5)
+        poll()
+
+        cards.app = ANKIQUEST_AGAIN
+        assertEquals(0, poll())
+
+        cards.set(ANKIQUEST_AGAIN, "100:0", reps = 6)
+        assertEquals(1, poll())
+    }
+
+    @Test
+    fun `cards of a removed installation are not followed after a restart`() {
+        cards.app = ANKIQUEST
+        cards.set(ANKIQUEST, "200:0", reps = 1)
+        poll()
+        cards.app = ANKIQUEST_AGAIN
+        cards.set(ANKIQUEST_AGAIN, "200:0", reps = 1, due = false)
+        restart()
+        poll()
+
+        cards.set(ANKIQUEST_AGAIN, "200:0", reps = 2, due = false)
+
+        assertEquals(0, poll())
+    }
+
+    @Test
     fun `cards of another app are not followed after a restart`() {
         cards.set(ANKIDROID, "200:0", reps = 1)
         poll()
@@ -115,7 +145,7 @@ class PassiveStudyTrackerTest {
         cards.set(ANKIQUEST, "100:0", reps = 5)
         poll()
 
-        for (next in listOf(ANKIQUEST, null)) {
+        for (next in listOf(ANKIQUEST, ANKIDROID.copy(firstInstalledMs = 3), null)) {
             cards.app = ANKIDROID
             poll()
             cards.beforeRead = { cards.app = next }
@@ -158,20 +188,20 @@ class PassiveStudyTrackerTest {
 
 /** Two apps, each with its own cards under the same kind of key. */
 private class FakeCards : CardSource {
-    var app: FlashcardApp? = ANKIDROID
+    var app: Installation? = ANKIDROID
     var readable = true
     var beforeRead: () -> Unit = {}
-    val due = mutableSetOf<Triple<FlashcardApp, Long, String>>()
-    private val cards = mutableMapOf<Pair<FlashcardApp, String>, CardSnapshot>()
+    val due = mutableSetOf<Triple<Installation, Long, String>>()
+    private val cards = mutableMapOf<Pair<Installation, String>, CardSnapshot>()
 
-    fun set(app: FlashcardApp, key: String, reps: Int, deckId: Long = 1, due: Boolean = true) {
+    fun set(app: Installation, key: String, reps: Int, deckId: Long = 1, due: Boolean = true) {
         cards[app to key] = CardSnapshot(reps, lapses = 0, type = CARD_TYPE_REVIEW, queue = 2, due = 0)
         if (due) {
             this.due += Triple(app, deckId, key)
         }
     }
 
-    override fun current() = app
+    override fun installation() = app
 
     override fun scheduleCardKeys(deckId: Long, limit: Int): List<String> =
         due.filter { it.first == app && it.second == deckId }.map { it.third }.take(limit)

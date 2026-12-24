@@ -4,6 +4,8 @@ package org.ankiquest.ankiblock
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,18 +18,23 @@ class FlashcardAppResolverTest {
     private class FakeInstalled : InstalledApps {
         val signers = mutableMapOf<String, Set<String>>()
         val authorities = mutableMapOf<String, String>()
+        private val since = mutableMapOf<String, Long>()
+        private var now = 0L
 
         fun install(app: FlashcardApp, digest: String) {
             signers[app.packageName] = setOf(digest)
             authorities[app.authority] = app.packageName
+            since.getOrPut(app.packageName) { ++now }
         }
 
         fun uninstall(app: FlashcardApp) {
             signers.remove(app.packageName)
+            since.remove(app.packageName)
             authorities.remove(app.authority)
         }
 
         override fun signerDigests(packageName: String) = signers[packageName].orEmpty()
+        override fun firstInstalledMs(packageName: String) = since[packageName]
         override fun authorityHolder(authority: String) = authorities[authority]
     }
 
@@ -156,5 +163,45 @@ class FlashcardAppResolverTest {
         installed.authorities[ankiQuest.authority] = "com.example.squatter"
 
         assertEquals(FlashcardAppState.NeedsChoice(listOf(ankiDroid)), resolver.resolve())
+    }
+
+    @Test
+    fun `an update keeps the installation`() {
+        installed.install(ankiQuest, "aq")
+        assertNull(resolver.installation())
+        resolver.choose(ankiQuest)
+        val before = resolver.installation()
+
+        installed.install(ankiQuest, "aq")
+
+        assertEquals(ankiQuest, before?.app)
+        assertEquals(before, resolver.installation())
+    }
+
+    @Test
+    fun `a build signed with another key is another installation once chosen`() {
+        installed.install(ankiQuest, "aq")
+        resolver.choose(ankiQuest)
+        val before = resolver.installation()
+
+        installed.uninstall(ankiQuest)
+        installed.install(ankiQuest, "other")
+        assertNull(resolver.installation())
+        resolver.choose(ankiQuest)
+
+        assertEquals(ankiQuest, resolver.installation()?.app)
+        assertNotEquals(before?.key, resolver.installation()?.key)
+    }
+
+    @Test
+    fun `installing the same build again is another installation`() {
+        installed.install(ankiDroid, ANKIDROID_RELEASE_KEY)
+        val before = resolver.installation()
+
+        installed.uninstall(ankiDroid)
+        assertNull(resolver.installation())
+        installed.install(ankiDroid, ANKIDROID_RELEASE_KEY)
+
+        assertNotEquals(before?.key, resolver.installation()?.key)
     }
 }

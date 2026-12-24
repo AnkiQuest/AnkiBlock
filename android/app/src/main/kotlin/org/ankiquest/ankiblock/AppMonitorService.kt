@@ -262,10 +262,11 @@ object AppMonitorService {
         editor.apply()
     }
 
-    /** [app] is the one [deckIds] come from. */
+    /** [app] is the one [deckIds] come from. If another one is in use by now, the scope belongs to none. */
     fun setStudyScope(context: Context, app: FlashcardApp?, deckIds: List<Long>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        DelegatedSessionStore(prefs).saveScope(app, deckIds)
+        val source = AnkiDroidApi(context).installation()?.takeIf { it.app == app }
+        DelegatedSessionStore(prefs).saveScope(source, deckIds)
     }
 
     fun getDailyGoalState(context: Context): Map<String, Any> {
@@ -351,10 +352,10 @@ object AppMonitorService {
             .apply()
     }
 
-    /** Active gate/practice session progress for Flutter UI restore; none if it is another flashcard app's. */
+    /** Active gate/practice session progress for Flutter UI restore; none if it is not from the flashcard app installed now. */
     fun getDelegatedSessionState(context: Context): Map<String, Any>? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val session = DelegatedSessionStore(prefs).session(AnkiDroidApi(context).current()) ?: return null
+        val session = DelegatedSessionStore(prefs).session(AnkiDroidApi(context).installation()) ?: return null
         return mapOf(
             "packageName" to session.packageName,
             "appName" to session.appName,
@@ -435,12 +436,13 @@ object AppMonitorService {
         val store = DelegatedSessionStore(prefs)
         val wanted = DelegatedSessionStore.Session(packageName, appName, deckId, deckIds, safeTarget, seed)
         val notStarted = mapOf("started" to false, "unlocked" to false, "seeded" to 0, "target" to safeTarget)
-        if (app == null || app != AnkiDroidApi(context).current()) {
+        val source = AnkiDroidApi(context).installation()
+        if (source == null || app != source.app) {
             Log.w(TAG, "delegated start refused: its flashcard app is not in use")
             return notStarted
         }
 
-        val existing = if (isPractice) null else store.resumable(app, wanted)
+        val existing = if (isPractice) null else store.resumable(source, wanted)
         if (existing != null) {
             Log.i(TAG, "delegated resume pkg=$packageName completed=${existing.completed}/$safeTarget")
             engine?.onDelegatedSessionSeeded(existing.completed)
@@ -455,7 +457,7 @@ object AppMonitorService {
         }
 
         engine?.resetDelegatedTrackers()
-        if (!store.start(app, wanted, System.currentTimeMillis())) {
+        if (!store.start(source, wanted, System.currentTimeMillis())) {
             Log.e(TAG, "delegated start failed: the session could not be saved")
             engine?.onDelegatedSessionEnded()
             return notStarted

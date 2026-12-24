@@ -9,8 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private val ANKIDROID = FlashcardApp.ANKIDROID
-private val ANKIQUEST = FlashcardApp.ANKIQUEST
+private val ANKIDROID = Installation(FlashcardApp.ANKIDROID, firstInstalledMs = 1)
+private val ANKIQUEST = Installation(FlashcardApp.ANKIQUEST, firstInstalledMs = 2)
 
 class DelegatedSessionStoreTest {
 
@@ -57,6 +57,17 @@ class DelegatedSessionStoreTest {
     }
 
     @Test
+    fun `the same app installed again neither sees nor resumes the session`() {
+        store().start(ANKIQUEST, session, nowMs = 1)
+        review(4)
+
+        val again = ANKIQUEST.copy(firstInstalledMs = 3)
+
+        assertNull(store().session(again))
+        assertNull(store().resumable(again, session))
+    }
+
+    @Test
     fun `a session of another app replaces the old one and its progress`() {
         store().start(ANKIDROID, session, nowMs = 1)
         review(4)
@@ -85,9 +96,9 @@ class DelegatedSessionStoreTest {
             .putString(AppMonitorService.KEY_SCOPE_DECK_IDS, "2,7")
             .apply()
 
-        for (app in FlashcardApp.entries) {
-            assertNull(store().session(app))
-            assertEquals(emptyList<Long>(), store().scopeDeckIds(app))
+        for (source in listOf(ANKIDROID, ANKIQUEST)) {
+            assertNull(store().session(source))
+            assertEquals(emptyList<Long>(), store().scopeDeckIds(source))
         }
     }
 
@@ -98,17 +109,18 @@ class DelegatedSessionStoreTest {
 
         assertFalse(store().start(ANKIQUEST, session, nowMs = 2))
 
-        for (app in FlashcardApp.entries) {
-            assertNull(store().session(app))
+        for (source in listOf(ANKIDROID, ANKIQUEST)) {
+            assertNull(store().session(source))
         }
     }
 
     @Test
-    fun `the scope is empty for another app`() {
+    fun `the scope is empty for another app or installation`() {
         store().saveScope(ANKIDROID, listOf(2, 7))
 
         assertEquals(listOf(2L, 7L), store().scopeDeckIds(ANKIDROID))
         assertEquals(emptyList<Long>(), store().scopeDeckIds(ANKIQUEST))
+        assertEquals(emptyList<Long>(), store().scopeDeckIds(ANKIDROID.copy(firstInstalledMs = 3)))
         assertEquals(emptyList<Long>(), store().scopeDeckIds(null))
     }
 }

@@ -24,6 +24,9 @@ interface InstalledApps {
     /** SHA-256 hex digests of the package's signing certificates; empty if not installed. */
     fun signerDigests(packageName: String): Set<String>
 
+    /** When the package was first installed, unchanged by updates; null if not installed. */
+    fun firstInstalledMs(packageName: String): Long?
+
     /** Package that currently holds the provider authority, or null. */
     fun authorityHolder(authority: String): String?
 }

@@ -6,17 +6,17 @@ import android.content.SharedPreferences
 
 /**
  * Finds the reviews made outside a session. The card keys and their baselines
- * belong to one flashcard app and one set of decks: the same key can be another
- * card elsewhere, so a change of either starts over from the current state.
+ * belong to one installed flashcard app and one set of decks: the same key can be
+ * another card elsewhere, so a change of either starts over from the current state.
  * Reviews already counted stay counted, because the totals are kept elsewhere.
  */
 class PassiveStudyTracker(private val prefs: SharedPreferences, private val cards: CardSource) {
 
     private val trackers = mutableMapOf<String, KeyTracker>()
 
-    /** Reviews in [deckIds] of [app] since the last call. */
-    fun newReviews(app: FlashcardApp, deckIds: List<Long>): Int {
-        val owner = "${app.name}:${deckIds.sorted().joinToString(",")}"
+    /** Reviews in [deckIds] of [source] since the last call. */
+    fun newReviews(source: Installation, deckIds: List<Long>): Int {
+        val owner = "${source.key}:${deckIds.sorted().joinToString(",")}"
         if (prefs.getString(KEY_OWNER, null) != owner) {
             reset()
             prefs.edit().putString(KEY_OWNER, owner).apply()
@@ -24,8 +24,8 @@ class PassiveStudyTracker(private val prefs: SharedPreferences, private val card
 
         val keys = cards.trackDecks(prefs, AppMonitorService.KEY_PASSIVE_CARD_KEYS, deckIds, trackers)
         val reviews = cards.countValidReviews(keys, trackers)
-        // The app was switched or became unavailable while its cards were read.
-        if (cards.current() != app) {
+        // The app was switched, replaced or became unavailable while its cards were read.
+        if (cards.installation() != source) {
             reset()
             return 0
         }

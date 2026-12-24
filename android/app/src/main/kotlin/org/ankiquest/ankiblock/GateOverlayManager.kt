@@ -114,7 +114,7 @@ class GateOverlayManager(
             unlockGoal
         }
 
-        val scopeIds = DelegatedSessionStore(p).scopeDeckIds(ankiApi.current())
+        val scopeIds = DelegatedSessionStore(p).scopeDeckIds(ankiApi.installation())
         val ankiReady = ankiApi.isInstalled() && ankiApi.hasPermission()
         val obligation = if (withAnki && ankiReady && scopeIds.isNotEmpty()) {
             var total = 0
@@ -369,8 +369,8 @@ class GateOverlayManager(
 
     private fun startStudy(pkg: String, appName: String) {
         val p = prefs
-        val app = ankiApi.current()
-        val deckIds = DelegatedSessionStore(p).scopeDeckIds(app)
+        val source = ankiApi.installation()
+        val deckIds = DelegatedSessionStore(p).scopeDeckIds(source)
         if (deckIds.isEmpty()) {
             openAnkiBlock()
             return
@@ -393,7 +393,7 @@ class GateOverlayManager(
             }
             val result = AppMonitorService.startDelegatedSession(
                 service,
-                app,
+                source?.app,
                 pkg,
                 appName,
                 launchDeck,

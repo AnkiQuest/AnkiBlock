@@ -37,6 +37,16 @@ enum class FlashcardApp(
     }
 }
 
+/**
+ * One installation of [app]. An update keeps it. Removing the app and installing
+ * it again makes another one, whoever signed it: its cards may be others, even
+ * under the same IDs. A build signed with another key needs a removal first.
+ */
+data class Installation(val app: FlashcardApp, val firstInstalledMs: Long) {
+    /** Names this installation in saved data. */
+    val key: String get() = "${app.name}@$firstInstalledMs"
+}
+
 /** How AnkiBlock knows an app's signing key. */
 sealed interface SigningKey {
     /** Release key built into AnkiBlock. */
@@ -120,6 +130,13 @@ class FlashcardAppResolver(
             return FlashcardAppState.NeedsChoice(candidates)
         }
         return FlashcardAppState.Ready(default, candidates)
+    }
+
+    /** The app in use as installed now; null while none is usable. */
+    fun installation(): Installation? {
+        val ready = resolve() as? FlashcardAppState.Ready ?: return null
+        val since = installed.firstInstalledMs(ready.app.packageName) ?: return null
+        return Installation(ready.app, since)
     }
 
     /** User picked [app] from the list; pins its current certificate unless the key is built in. */

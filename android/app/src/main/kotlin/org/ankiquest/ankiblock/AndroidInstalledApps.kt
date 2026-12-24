@@ -21,6 +21,12 @@ class AndroidInstalledApps(private val context: Context) : InstalledApps {
         emptySet()
     }
 
+    override fun firstInstalledMs(packageName: String): Long? = try {
+        pm.getPackageInfo(packageName, 0).firstInstallTime
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
     override fun authorityHolder(authority: String): String? =
         pm.resolveContentProvider(authority, 0)?.packageName
 

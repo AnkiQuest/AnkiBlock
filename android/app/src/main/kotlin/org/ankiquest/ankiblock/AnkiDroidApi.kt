@@ -46,7 +46,10 @@ class AnkiDroidApi(private val context: Context) : CardSource {
     fun label(app: FlashcardApp): String = installed.label(app)
 
     /** Chosen app, re-checked (package, certificate, authority) before every use. */
-    override fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
+    fun current(): FlashcardApp? = (apps.resolve() as? FlashcardAppState.Ready)?.app
+
+    /** [current], as installed now. */
+    override fun installation(): Installation? = apps.installation()
 
     private var cachedPackage: String? = null
     private var cachedAtMs = 0L

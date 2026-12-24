@@ -455,14 +455,14 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** A session counts cards of the app it started with, so choosing another app ends it. */
+    /** A session counts cards of the app it started with, so choosing another app or installing it again ends it. */
     private fun endSessionOfOtherApp() {
         if (!AppMonitorService.hasDelegatedSession(prefs)) {
             return
         }
         // Unavailable for now, as while it updates: keep the session.
-        val app = ankiApi?.current() ?: return
-        if (DelegatedSessionStore(prefs).session(app) != null) {
+        val source = ankiApi?.installation() ?: return
+        if (DelegatedSessionStore(prefs).session(source) != null) {
             return
         }
         Log.i(TAG, "clearing delegated session of another flashcard app")
@@ -568,18 +568,18 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (foreground != ankiPackage) return
 
         val api = ankiApi ?: return
-        val app = api.current() ?: return
+        val source = api.installation() ?: return
         if (!api.hasPermission()) {
             Log.w(TAG, "passive skipped — AnkiDroid READ_WRITE_DATABASE not granted")
             return
         }
 
         ensurePassiveStudyDay()
-        val deckIds = resolvePassiveDeckIds(api, app)
+        val deckIds = resolvePassiveDeckIds(api, source)
         if (deckIds.isEmpty()) return
 
         val credited = try {
-            passiveStudy.newReviews(app, deckIds)
+            passiveStudy.newReviews(source, deckIds)
         } catch (e: Exception) {
             Log.w(TAG, "passive reps poll failed", e)
             return
@@ -604,12 +604,12 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun resolvePassiveDeckIds(api: AnkiDroidApi, app: FlashcardApp): List<Long> {
-        val scoped = DelegatedSessionStore(prefs).scopeDeckIds(app)
+    private fun resolvePassiveDeckIds(api: AnkiDroidApi, source: Installation): List<Long> {
+        val scoped = DelegatedSessionStore(prefs).scopeDeckIds(source)
         if (scoped.isNotEmpty()) return scoped
         return try {
             val listing = api.listDecks()
-            if (listing.app != app) return emptyList()
+            if (listing.app != source.app) return emptyList()
             listing.decks.mapNotNull { (it["id"] as? Number)?.toLong() }
         } catch (e: Exception) {
             Log.w(TAG, "passive deck fallback failed", e)
@@ -661,7 +661,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (mode == AppMonitorService.STUDY_MODE_DUE_CARDS) {
             val api = ankiApi ?: return false
             if (!api.hasPermission()) return false
-            val deckIds = DelegatedSessionStore(prefs).scopeDeckIds(api.current())
+            val deckIds = DelegatedSessionStore(prefs).scopeDeckIds(api.installation())
             if (deckIds.isEmpty()) return false
             return try {
                 aggregateDeckObligationDue(api, deckIds) <= 0
@@ -733,8 +733,8 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
                 0
             }
         }
-        // The app was switched while its cards were read: these counts are not the session's.
-        if (DelegatedSessionStore(prefs).session(api.current()) == null) {
+        // The app was switched or replaced while its cards were read: these counts are not the session's.
+        if (DelegatedSessionStore(prefs).session(api.installation()) == null) {
             return
         }
         val prevReps = prefs.getInt(AppMonitorService.KEY_DELEGATED_LAST_REPS, 0)

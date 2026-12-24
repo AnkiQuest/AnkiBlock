@@ -50,7 +50,7 @@ data class KeyTracker(
 /** Reads cards of the flashcard app in use. */
 interface CardSource {
     /** Null while no flashcard app is usable. */
-    fun current(): FlashcardApp?
+    fun installation(): Installation?
 
     fun scheduleCardKeys(deckId: Long, limit: Int): List<String>
 

@@ -6,9 +6,9 @@ import android.content.SharedPreferences
 
 /**
  * The study scope and the delegated session in SharedPreferences, each with
- * the flashcard app it belongs to. Deck and card IDs mean nothing in another
- * app, so nothing is read back for an app other than the owner. Data saved
- * without an owner belongs to no app.
+ * the installed flashcard app it belongs to. Deck and card IDs mean nothing in
+ * another app, nor after the same app was removed and installed again, so
+ * nothing is read back for any other owner. Data saved without one belongs to none.
  */
 class DelegatedSessionStore(private val prefs: SharedPreferences) {
 
@@ -25,16 +25,16 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
             get() = (seeded + reviewed).coerceAtMost(target)
     }
 
-    fun saveScope(app: FlashcardApp?, deckIds: List<Long>) {
+    fun saveScope(source: Installation?, deckIds: List<Long>) {
         prefs.edit()
-            .putString(KEY_SCOPE_APP, app?.name)
+            .putString(KEY_SCOPE_APP, source?.key)
             .putString(AppMonitorService.KEY_SCOPE_DECK_IDS, deckIds.joinToString(","))
             .apply()
     }
 
-    /** Decks in scope for [app]; empty if the saved scope is another app's. */
-    fun scopeDeckIds(app: FlashcardApp?): List<Long> {
-        if (!owns(app, KEY_SCOPE_APP)) {
+    /** Decks in scope for [source]; empty if the saved scope belongs to another one. */
+    fun scopeDeckIds(source: Installation?): List<Long> {
+        if (!owns(source, KEY_SCOPE_APP)) {
             return emptyList()
         }
         return AppMonitorService.parseScopeDeckIds(
@@ -42,10 +42,10 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
         )
     }
 
-    /** The session in progress, if it belongs to [app]. */
-    fun session(app: FlashcardApp?): Session? {
+    /** The session in progress, if it belongs to [source]. */
+    fun session(source: Installation?): Session? {
         val pkg = prefs.getString(AppMonitorService.KEY_DELEGATED_PKG, null)
-        if (pkg.isNullOrBlank() || !owns(app, KEY_DELEGATED_APP)) {
+        if (pkg.isNullOrBlank() || !owns(source, KEY_DELEGATED_APP)) {
             return null
         }
         return Session(
@@ -61,9 +61,9 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
         )
     }
 
-    /** The session to continue instead of starting [wanted]: same app, destination, target and decks. */
-    fun resumable(app: FlashcardApp, wanted: Session): Session? {
-        val existing = session(app) ?: return null
+    /** The session to continue instead of starting [wanted]: same installation, destination, target and decks. */
+    fun resumable(source: Installation, wanted: Session): Session? {
+        val existing = session(source) ?: return null
         val same = existing.packageName == wanted.packageName &&
             existing.target == wanted.target &&
             existing.deckIds.toSet() == wanted.deckIds.toSet()
@@ -74,9 +74,9 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
     }
 
     /** Replaces the session. If it cannot be saved, no session is left and this returns false. */
-    fun start(app: FlashcardApp, session: Session, nowMs: Long): Boolean {
+    fun start(source: Installation, session: Session, nowMs: Long): Boolean {
         val saved = prefs.edit()
-            .putString(KEY_DELEGATED_APP, app.name)
+            .putString(KEY_DELEGATED_APP, source.key)
             .putString(AppMonitorService.KEY_DELEGATED_PKG, session.packageName)
             .putString(AppMonitorService.KEY_DELEGATED_APP_NAME, session.appName)
             .putLong(AppMonitorService.KEY_DELEGATED_DECK_ID, session.deckId)
@@ -114,8 +114,8 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
             .apply()
     }
 
-    private fun owns(app: FlashcardApp?, key: String): Boolean =
-        app != null && prefs.getString(key, null) == app.name
+    private fun owns(source: Installation?, key: String): Boolean =
+        source != null && prefs.getString(key, null) == source.key
 
     private companion object {
         const val KEY_SCOPE_APP = "scope_app"
