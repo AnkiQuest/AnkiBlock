@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'flashcard_app.dart';
-import 'study_scope_service.dart';
 
 /// A single deck as exposed by AnkiDroid's ContentProvider, with the live
 /// counts AnkiDroid would show in its own deck list.
@@ -51,6 +50,14 @@ class AnkiDroidUnavailable implements Exception {
   @override
   String toString() => 'AnkiDroidUnavailable: $message';
 }
+
+/// Decks with the key of the installation they came from
+/// ([FlashcardAppState.installation]). Deck IDs mean nothing in another app,
+/// nor after a reinstall, so whatever is done with them names it.
+typedef FlashcardAppDecks = ({String? app, List<AnkiDroidDeck> decks});
+
+const FlashcardAppDecks kNoFlashcardAppDecks =
+    (app: null, decks: <AnkiDroidDeck>[]);
 
 /// Talks to AnkiDroid via the `com.ankiblock/ankidroid` MethodChannel.
 ///
@@ -125,12 +132,13 @@ class AnkiDroidService {
   }
 
   /// Opens AnkiDroid's reviewer for [deckId] (native study UI with media).
-  Future<bool> openAnkiDroidReviewer(int deckId) async {
+  /// Returns false if [app], the installation the deck is from, isn't in use.
+  Future<bool> openAnkiDroidReviewer(int deckId, {required String app}) async {
     if (!_isSupportedPlatform) return false;
     try {
       final r = await _channel.invokeMethod<bool>(
         'openAnkiDroidReviewer',
-        {'deckId': deckId},
+        {'deckId': deckId, 'app': app},
       );
       return r ?? false;
     } catch (_) {
@@ -138,39 +146,29 @@ class AnkiDroidService {
     }
   }
 
-  Future<List<AnkiDroidDeck>> listDecks() async {
-    if (!_isSupportedPlatform) return const [];
+  /// The decks and the key of the installation they were read from, in one answer:
+  /// asking for the app separately could name another one after a switch.
+  Future<FlashcardAppDecks> listAppDecks() async {
+    if (!_isSupportedPlatform) {
+      return kNoFlashcardAppDecks;
+    }
     try {
-      final result = await _channel.invokeMethod<List<dynamic>>('listDecks');
-      if (result == null) return const [];
-      return result
-          .whereType<Map>()
-          .map((m) => AnkiDroidDeck.fromMap(m))
-          .toList();
+      final result =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('listDecks');
+      if (result == null) {
+        return kNoFlashcardAppDecks;
+      }
+      final decks = result['decks'] as List<dynamic>? ?? const [];
+      return (
+        app: result['app'] as String?,
+        decks: decks
+            .whereType<Map>()
+            .map((m) => AnkiDroidDeck.fromMap(m))
+            .toList(),
+      );
     } on PlatformException catch (e) {
       throw _mapException(e);
     }
-  }
-
-  /// Aggregated (learn / review / new) counts across the decks selected by
-  /// [scope]. Used by the Today screen, the study gate, and the deck picker.
-  Future<AnkiDroidCounts> getCountsForScope(StudyScope scope) async {
-    if (!_isSupportedPlatform) return AnkiDroidCounts.zero;
-    final all = await listDecks();
-    final allowed = scope.filterDeckIds(all.map((d) => d.id)).toSet();
-    if (allowed.isEmpty) return AnkiDroidCounts.zero;
-    var learn = 0, review = 0, newC = 0;
-    for (final d in all) {
-      if (!allowed.contains(d.id)) continue;
-      learn += d.learnCount;
-      review += d.reviewCount;
-      newC += d.newCount;
-    }
-    return AnkiDroidCounts(
-      learnCount: learn,
-      reviewCount: review,
-      newCount: newC,
-    );
   }
 
   /// Which flashcard app (AnkiDroid or AnkiQuest) is in use, or why none is.

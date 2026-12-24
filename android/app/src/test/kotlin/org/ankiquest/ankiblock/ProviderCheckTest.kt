@@ -13,6 +13,7 @@ class ProviderCheckTest {
         val authorities = mutableMapOf<String, String>()
 
         override fun signerDigests(packageName: String) = signers[packageName].orEmpty()
+        override fun firstInstalledMs(packageName: String): Long? = error("not used")
         override fun authorityHolder(authority: String) = authorities[authority]
     }
 

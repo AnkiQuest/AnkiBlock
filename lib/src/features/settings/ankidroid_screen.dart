@@ -147,7 +147,7 @@ class _Body extends ConsumerWidget {
     final service = ref.read(ankiDroidServiceProvider);
     final ok = await service.chooseFlashcardApp(option);
     ref.invalidate(ankiDroidStatusProvider);
-    ref.invalidate(ankiDroidDecksProvider);
+    ref.invalidate(flashcardAppDecksProvider);
     ref.invalidate(studyCountsProvider);
     if (!context.mounted) return;
     if (!ok) {
@@ -180,7 +180,7 @@ class _Body extends ConsumerWidget {
       );
     }
     ref.invalidate(ankiDroidStatusProvider);
-    ref.invalidate(ankiDroidDecksProvider);
+    ref.invalidate(flashcardAppDecksProvider);
     ref.invalidate(studyCountsProvider);
   }
 }
@@ -237,7 +237,7 @@ class _StatusTile extends ConsumerWidget {
         tooltip: 'Re-check',
         onPressed: () {
           ref.invalidate(ankiDroidStatusProvider);
-          ref.invalidate(ankiDroidDecksProvider);
+          ref.invalidate(flashcardAppDecksProvider);
           ref.invalidate(studyCountsProvider);
         },
       ),

@@ -10,8 +10,14 @@ object FlashcardAppWire {
     const val STATE_READY = "ready"
 }
 
-/** Method channel form of [FlashcardAppState]: plain maps and lists only. */
-fun FlashcardAppState.toWire(label: (FlashcardApp) -> String): Map<String, Any?> {
+/**
+ * Method channel form of [FlashcardAppState]: plain maps and lists only.
+ * [installation] is the one in use; it is left out if it isn't of the app the state names.
+ */
+fun FlashcardAppState.toWire(
+    label: (FlashcardApp) -> String,
+    installation: Installation? = null,
+): Map<String, Any?> {
     fun entry(app: FlashcardApp) = mapOf("key" to app.name, "label" to label(app))
 
     return when (this) {
@@ -33,6 +39,7 @@ fun FlashcardAppState.toWire(label: (FlashcardApp) -> String): Map<String, Any?>
         is FlashcardAppState.Ready -> mapOf(
             "state" to FlashcardAppWire.STATE_READY,
             "app" to entry(app),
+            "installation" to installation?.takeIf { it.app == app }?.key,
             "candidates" to candidates.map(::entry),
         )
     }

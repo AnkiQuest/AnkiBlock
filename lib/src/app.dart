@@ -74,7 +74,7 @@ class _AnkiBlockAppState extends ConsumerState<AnkiBlockApp>
     await _restoreDelegatedSessionProgress();
     // Refresh live Anki due counts after studying (or any background trip).
     ref.invalidate(studyCountsProvider);
-    ref.invalidate(ankiDroidDecksProvider);
+    ref.invalidate(flashcardAppDecksProvider);
     ref.invalidate(ankiDroidStatusProvider);
     ref.invalidate(dailyStatsProvider(studyDayKey()));
   }

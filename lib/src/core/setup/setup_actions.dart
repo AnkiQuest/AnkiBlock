@@ -87,17 +87,21 @@ Future<void> syncDailyGoalToNative(WidgetRef ref) async {
 }
 
 Future<void> syncStudyScopeToNative(WidgetRef ref) async {
+  final apps = ref.read(appsServiceProvider);
   try {
-    final status = await ref.read(ankiDroidStatusProvider.future);
-    var ids = <int>[];
-    if (status.isReady) {
-      final scope = await ref.read(studyScopeProvider.future);
-      final decks = await ref.read(ankiDroidDecksProvider.future);
-      ids = scope.filterDeckIds(decks.map((d) => d.id));
+    final (:app, :decks) = await ref.read(flashcardAppDecksProvider.future);
+    final scope = app == null
+        ? null
+        : await ref.read(studyScopeServiceProvider).loadFor(app);
+    if (app != null && scope == null) {
+      // Another installation is in use by now: these decks say nothing about
+      // its scope. The next sync, with its own decks, sets it.
+      return;
     }
-    await ref.read(appsServiceProvider).syncStudyScope(deckIds: ids);
+    final ids = scope?.filterDeckIds(decks.map((d) => d.id)) ?? const <int>[];
+    await apps.syncStudyScope(app: app, deckIds: ids);
   } catch (_) {
-    await ref.read(appsServiceProvider).syncStudyScope(deckIds: const []);
+    await apps.syncStudyScope(app: null, deckIds: const []);
   }
 }
 

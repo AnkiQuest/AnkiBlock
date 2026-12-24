@@ -114,9 +114,7 @@ class GateOverlayManager(
             unlockGoal
         }
 
-        val scopeIds = AppMonitorService.parseScopeDeckIds(
-            p.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-        )
+        val scopeIds = DelegatedSessionStore(p).scopeDeckIds(ankiApi.installation())
         val ankiReady = ankiApi.isInstalled() && ankiApi.hasPermission()
         val obligation = if (withAnki && ankiReady && scopeIds.isNotEmpty()) {
             var total = 0
@@ -371,9 +369,8 @@ class GateOverlayManager(
 
     private fun startStudy(pkg: String, appName: String) {
         val p = prefs
-        val deckIds = AppMonitorService.parseScopeDeckIds(
-            p.getString(AppMonitorService.KEY_SCOPE_DECK_IDS, null),
-        )
+        val source = ankiApi.installation()
+        val deckIds = DelegatedSessionStore(p).scopeDeckIds(source)
         if (deckIds.isEmpty()) {
             openAnkiBlock()
             return
@@ -396,6 +393,7 @@ class GateOverlayManager(
             }
             val result = AppMonitorService.startDelegatedSession(
                 service,
+                source?.key,
                 pkg,
                 appName,
                 launchDeck,
@@ -403,6 +401,10 @@ class GateOverlayManager(
                 target,
             )
             mainHandler.post {
+                if (result["started"] != true) {
+                    openAnkiBlock()
+                    return@post
+                }
                 dismissInternal()
                 if (result["unlocked"] == true) {
                     // Recent bout already covered the goal; completion overlay
@@ -411,7 +413,9 @@ class GateOverlayManager(
                 }
                 // Guard against the blocked app re-gating before AnkiDroid fronts.
                 service.noteStudyLaunch(pkg)
-                ankiApi.openReviewer(launchDeck)
+                if (!ankiApi.openReviewer(launchDeck, source?.key)) {
+                    openAnkiBlock()
+                }
             }
         }
     }

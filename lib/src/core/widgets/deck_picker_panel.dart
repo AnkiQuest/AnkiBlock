@@ -61,7 +61,12 @@ class _DeckPickerPanelState extends ConsumerState<DeckPickerPanel> {
     return list;
   }
 
-  Future<void> _invalidateScope() async {
+  /// Shows the result of a scope change. If it was refused, the list is from
+  /// the app used before: load the decks of the one in use now.
+  Future<void> _onScopeSaved(Future<bool> saved) async {
+    if (!await saved) {
+      ref.invalidate(ankiDroidStatusProvider);
+    }
     ref.invalidate(studyScopeProvider);
     ref.invalidate(studyCountsProvider);
   }
@@ -69,7 +74,7 @@ class _DeckPickerPanelState extends ConsumerState<DeckPickerPanel> {
   @override
   Widget build(BuildContext context) {
     final statusAsync = ref.watch(ankiDroidStatusProvider);
-    final decksAsync = ref.watch(ankiDroidDecksProvider);
+    final decksAsync = ref.watch(flashcardAppDecksProvider);
     final scopeAsync = ref.watch(studyScopeProvider);
 
     if (!statusAsync.hasValue && statusAsync.isLoading) {
@@ -95,8 +100,9 @@ class _DeckPickerPanelState extends ConsumerState<DeckPickerPanel> {
       return Text('Error: ${decksAsync.error}');
     }
 
-    final decks = decksAsync.value ?? const <AnkiDroidDeck>[];
-    if (decks.isEmpty) {
+    final app = decksAsync.value?.app;
+    final decks = decksAsync.value?.decks ?? const <AnkiDroidDeck>[];
+    if (app == null || decks.isEmpty) {
       return Text(
         'No decks found in AnkiDroid.',
         style: Theme.of(context).textTheme.bodySmall,
@@ -116,6 +122,7 @@ class _DeckPickerPanelState extends ConsumerState<DeckPickerPanel> {
     }
 
     return _DeckPickerBody(
+      app: app,
       scope: scope,
       decks: decks,
       filtered: _filterAndSort(decks),
@@ -131,12 +138,13 @@ class _DeckPickerPanelState extends ConsumerState<DeckPickerPanel> {
       onQueryChanged: (v) => setState(() => _query = v),
       onOnlyWithDueChanged: (v) => setState(() => _onlyWithDue = v),
       onSortChanged: (v) => setState(() => _sort = v),
-      onScopeChanged: _invalidateScope,
+      onScopeSaved: _onScopeSaved,
     );
   }
 }
 
 class _DeckPickerBody extends ConsumerWidget {
+  final String app;
   final StudyScope scope;
   final List<AnkiDroidDeck> decks;
   final List<AnkiDroidDeck> filtered;
@@ -152,9 +160,10 @@ class _DeckPickerBody extends ConsumerWidget {
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<bool> onOnlyWithDueChanged;
   final ValueChanged<_DeckSort> onSortChanged;
-  final Future<void> Function() onScopeChanged;
+  final Future<void> Function(Future<bool> saved) onScopeSaved;
 
   const _DeckPickerBody({
+    required this.app,
     required this.scope,
     required this.decks,
     required this.filtered,
@@ -170,7 +179,7 @@ class _DeckPickerBody extends ConsumerWidget {
     required this.onQueryChanged,
     required this.onOnlyWithDueChanged,
     required this.onSortChanged,
-    required this.onScopeChanged,
+    required this.onScopeSaved,
   });
 
   @override
@@ -187,7 +196,11 @@ class _DeckPickerBody extends ConsumerWidget {
       final slivers = <Widget>[
           if (showScopeModes) ...[
             SliverToBoxAdapter(
-              child: _ScopeModeHeader(scope: scope, onChanged: onScopeChanged),
+              child: _ScopeModeHeader(
+                app: app,
+                scope: scope,
+                onSaved: onScopeSaved,
+              ),
             ),
             const SliverToBoxAdapter(child: Divider(height: 1)),
           ],
@@ -208,8 +221,9 @@ class _DeckPickerBody extends ConsumerWidget {
                 enabledCount: enabledCount,
                 totalCount: decks.length,
                 dueTotal: dueTotal,
+                app: app,
                 decks: decks,
-                onChanged: onScopeChanged,
+                onSaved: onScopeSaved,
               ),
             ),
           if (filtered.isEmpty)
@@ -227,9 +241,10 @@ class _DeckPickerBody extends ConsumerWidget {
             SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, index) => _DeckPickerRow(
+                  app: app,
                   deck: filtered[index],
                   scope: scope,
-                  onChanged: onScopeChanged,
+                  onSaved: onScopeSaved,
                 ),
                 childCount: filtered.length,
               ),
@@ -253,8 +268,9 @@ class _DeckPickerBody extends ConsumerWidget {
     return RadioGroup<int>(
       groupValue: scope.activeDeckId,
       onChanged: (v) async {
-        await ref.read(studyScopeServiceProvider).setActiveDeck(v);
-        await onScopeChanged();
+        await onScopeSaved(
+          ref.read(studyScopeServiceProvider).setActiveDeck(v, app: app),
+        );
       },
       child: buildScrollView(),
     );
@@ -262,10 +278,15 @@ class _DeckPickerBody extends ConsumerWidget {
 }
 
 class _ScopeModeHeader extends ConsumerWidget {
+  final String app;
   final StudyScope scope;
-  final Future<void> Function() onChanged;
+  final Future<void> Function(Future<bool> saved) onSaved;
 
-  const _ScopeModeHeader({required this.scope, required this.onChanged});
+  const _ScopeModeHeader({
+    required this.app,
+    required this.scope,
+    required this.onSaved,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -300,8 +321,11 @@ class _ScopeModeHeader extends ConsumerWidget {
                   : StudyScopeMode.multi,
             },
             onSelectionChanged: (modes) async {
-              await ref.read(studyScopeServiceProvider).setMode(modes.first);
-              await onChanged();
+              await onSaved(
+                ref
+                    .read(studyScopeServiceProvider)
+                    .setMode(modes.first, app: app),
+              );
             },
           ),
           const SizedBox(height: 8),
@@ -397,18 +421,20 @@ class _DeckSearchBar extends StatelessWidget {
 }
 
 class _BulkActionsHeader extends ConsumerWidget {
+  final String app;
   final int enabledCount;
   final int totalCount;
   final int dueTotal;
   final List<AnkiDroidDeck> decks;
-  final Future<void> Function() onChanged;
+  final Future<void> Function(Future<bool> saved) onSaved;
 
   const _BulkActionsHeader({
+    required this.app,
     required this.enabledCount,
     required this.totalCount,
     required this.dueTotal,
     required this.decks,
-    required this.onChanged,
+    required this.onSaved,
   });
 
   @override
@@ -431,10 +457,7 @@ class _BulkActionsHeader extends ConsumerWidget {
             runSpacing: 0,
             children: [
               TextButton(
-                onPressed: () async {
-                  await svc.enableAll();
-                  await onChanged();
-                },
+                onPressed: () => onSaved(svc.enableAll(app: app)),
                 child: const Text('Select all'),
               ),
               TextButton(
@@ -447,8 +470,9 @@ class _BulkActionsHeader extends ConsumerWidget {
                         kind: ProtectedEditKind.shrinkDeckScope,
                       );
                   if (!ok) return;
-                  await svc.disableAll(decks.map((d) => d.id));
-                  await onChanged();
+                  await onSaved(
+                    svc.disableAll(decks.map((d) => d.id), app: app),
+                  );
                 },
                 child: const Text('Clear all'),
               ),
@@ -460,7 +484,11 @@ class _BulkActionsHeader extends ConsumerWidget {
                       .map((d) => d.id)
                       .toSet();
                   // Shrinking when disabling currently-enabled decks.
-                  final scope = await ref.read(studyScopeProvider.future);
+                  final scope = await svc.loadFor(app);
+                  if (scope == null) {
+                    await onSaved(Future.value(false));
+                    return;
+                  }
                   final currentlyEnabled = decks
                       .where((d) => !scope.disabledDeckIds.contains(d.id))
                       .map((d) => d.id)
@@ -477,11 +505,11 @@ class _BulkActionsHeader extends ConsumerWidget {
                         );
                     if (!ok) return;
                   }
-                  await svc.setDisabledDeckIds(disabled);
-                  if (withDue.isEmpty) {
-                    await svc.enableAll();
-                  }
-                  await onChanged();
+                  await onSaved(
+                    withDue.isEmpty
+                        ? svc.enableAll(app: app)
+                        : svc.setDisabledDeckIds(disabled, app: app),
+                  );
                 },
                 child: const Text('Select with due'),
               ),
@@ -494,14 +522,16 @@ class _BulkActionsHeader extends ConsumerWidget {
 }
 
 class _DeckPickerRow extends ConsumerWidget {
+  final String app;
   final AnkiDroidDeck deck;
   final StudyScope scope;
-  final Future<void> Function() onChanged;
+  final Future<void> Function(Future<bool> saved) onSaved;
 
   const _DeckPickerRow({
+    required this.app,
     required this.deck,
     required this.scope,
-    required this.onChanged,
+    required this.onSaved,
   });
 
   @override
@@ -546,8 +576,11 @@ class _DeckPickerRow extends ConsumerWidget {
               );
           if (!ok) return;
         }
-        await ref.read(studyScopeServiceProvider).setDeckEnabled(deck.id, v);
-        await onChanged();
+        await onSaved(
+          ref
+              .read(studyScopeServiceProvider)
+              .setDeckEnabled(deck.id, v, app: app),
+        );
       },
     );
   }

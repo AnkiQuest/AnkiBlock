@@ -7,6 +7,7 @@ import '../database/database.dart';
 import '../services/ankidroid_service.dart';
 import '../services/apps_service.dart';
 import '../services/permission_service.dart';
+import '../services/scoped_decks.dart';
 import '../services/study_scope_service.dart';
 import '../services/support_prompt_service.dart';
 import '../utils/study_day.dart';
@@ -112,24 +113,38 @@ final ankiDroidStatusProvider = FutureProvider<AnkiDroidStatus>((ref) async {
   return ref.watch(ankiDroidServiceProvider).getStatus();
 });
 
-/// Raw deck listing from AnkiDroid (with live counts).
+/// Raw deck listing (with live counts) and the app it came from. Invalidate
+/// this one to reload the decks.
+final flashcardAppDecksProvider =
+    FutureProvider<FlashcardAppDecks>((ref) async {
+  final status = await ref.watch(ankiDroidStatusProvider.future);
+  if (!status.isReady) {
+    return kNoFlashcardAppDecks;
+  }
+  return ref.watch(ankiDroidServiceProvider).listAppDecks();
+});
+
+/// The decks of [flashcardAppDecksProvider], for display only.
 final ankiDroidDecksProvider =
     FutureProvider<List<AnkiDroidDeck>>((ref) async {
-  final status = await ref.watch(ankiDroidStatusProvider.future);
-  if (!status.isReady) return const [];
-  return ref.watch(ankiDroidServiceProvider).listDecks();
+  return (await ref.watch(flashcardAppDecksProvider.future)).decks;
 });
 
 // Study scope ----------------------------------------------------------------
 
 final studyScopeServiceProvider = Provider<StudyScopeService>((ref) {
-  return StudyScopeService();
+  return StudyScopeService(
+    ref.watch(ankiDroidServiceProvider).getFlashcardApp,
+  );
 });
 
 /// Current scope settings (mode + per-deck toggles). Invalidate after any
 /// scope mutation to refresh dependent providers.
 final studyScopeProvider = FutureProvider<StudyScope>((ref) async {
-  return ref.watch(studyScopeServiceProvider).load();
+  // Refresh the scope whenever the selected app's status changes.
+  final service = ref.watch(studyScopeServiceProvider);
+  await ref.watch(ankiDroidStatusProvider.future);
+  return service.load();
 });
 
 /// Aggregated (learn / review / new) across whichever AnkiDroid decks are
@@ -138,8 +153,13 @@ final studyScopeProvider = FutureProvider<StudyScope>((ref) async {
 final studyCountsProvider = FutureProvider<AnkiDroidCounts>((ref) async {
   final status = await ref.watch(ankiDroidStatusProvider.future);
   if (!status.isReady) return AnkiDroidCounts.zero;
-  final scope = await ref.watch(studyScopeProvider.future);
-  return ref.watch(ankiDroidServiceProvider).getCountsForScope(scope);
+  final anki = ref.watch(ankiDroidServiceProvider);
+  final scopes = ref.watch(studyScopeServiceProvider);
+  // Only to count again after a change. The scope to apply is read with the
+  // decks: this one may be from the app used before.
+  await ref.watch(studyScopeProvider.future);
+  final scoped = await readScopedDecks(anki, scopes);
+  return scoped?.counts ?? AnkiDroidCounts.zero;
 });
 
 // AnkiBlock-specific (blocker) data -----------------------------------------

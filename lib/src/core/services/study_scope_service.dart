@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'flashcard_app.dart';
 
 /// How AnkiBlock decides which AnkiDroid cards to study.
 ///
@@ -82,83 +85,190 @@ class StudyScope {
   }
 }
 
-/// Persists [StudyScope] in `SharedPreferences`. No Drift dependency on
-/// purpose — these settings are user prefs, not collection data.
+/// Persists one [StudyScope] per installation of a verified flashcard app
+/// ([FlashcardAppState.installation]). Removing the app and installing it
+/// again makes another one: its decks may be others under the same IDs.
 class StudyScopeService {
+  static const _kScopes = 'ankidroid_scopes';
   static const _kMode = 'ankidroid_scope_mode';
   static const _kDisabledDeckIds = 'ankidroid_scope_disabled_deck_ids';
   static const _kActiveDeckId = 'ankidroid_scope_active_deck_id';
 
-  Future<StudyScope> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    var mode = StudyScopeModeX.fromStorageKey(prefs.getString(_kMode));
-    final disabledJson = prefs.getString(_kDisabledDeckIds);
-    final disabled = <int>{};
-    if (disabledJson != null && disabledJson.isNotEmpty) {
+  final Future<FlashcardAppState> Function() _currentApp;
+  Future<void> _pending = Future<void>.value();
+
+  StudyScopeService(this._currentApp);
+
+  /// Capture the installation in use once for each operation and serialize storage
+  /// updates so concurrent operations cannot overwrite the other app's scope.
+  Future<T?> _withScopes<T>(
+    Future<T> Function(
+      SharedPreferences prefs,
+      Map<String, dynamic> scopes,
+      String key,
+    ) operation,
+  ) async {
+    final state = await _currentApp();
+    final key = state.installation;
+    if (state.phase != FlashcardAppPhase.ready || key == null) {
+      return null;
+    }
+
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    try {
+      await previous;
+      final prefs = await SharedPreferences.getInstance();
+      final scopes = await _readScopes(prefs, key);
+      return await operation(prefs, scopes, key);
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<Map<String, dynamic>> _readScopes(
+    SharedPreferences prefs,
+    String installation,
+  ) async {
+    final raw = prefs.getString(_kScopes);
+    if (raw != null) {
       try {
-        final list = (jsonDecode(disabledJson) as List).cast<num>();
-        disabled.addAll(list.map((n) => n.toInt()));
+        return Map<String, dynamic>.from(jsonDecode(raw) as Map);
       } catch (_) {
-        // Corrupt prefs — fall back to empty, never crash the app.
+        return <String, dynamic>{};
       }
     }
-    final active = prefs.getInt(_kActiveDeckId);
 
-    // "All" is equivalent to multi with every deck enabled — normalize once.
-    if (mode == StudyScopeMode.all) {
-      mode = StudyScopeMode.multi;
-      await prefs.setString(_kMode, StudyScopeMode.multi.storageKey);
-      await prefs.setString(_kDisabledDeckIds, jsonEncode(<int>[]));
+    // Migrate the unbound settings once, to the installation in use. Any
+    // other one starts with the default scope. Persist before removing the
+    // old fields, so a failed migration cannot lose them.
+    final legacy = _decodeScope({
+      'mode': prefs.getString(_kMode),
+      'activeDeckId': prefs.getInt(_kActiveDeckId),
+      'disabledDeckIds': _decodeList(prefs.getString(_kDisabledDeckIds)),
+    });
+    final scopes = <String, dynamic>{installation: _encodeScope(legacy)};
+    await _writeScopes(prefs, scopes);
+    await prefs.remove(_kMode);
+    await prefs.remove(_kDisabledDeckIds);
+    await prefs.remove(_kActiveDeckId);
+    return scopes;
+  }
+
+  List<dynamic> _decodeList(String? raw) {
+    try {
+      return raw == null ? [] : jsonDecode(raw) as List;
+    } catch (_) {
+      return [];
     }
+  }
 
+  StudyScope _decodeScope(dynamic raw) {
+    if (raw is! Map) {
+      return StudyScope.initial;
+    }
+    final mode = StudyScopeModeX.fromStorageKey(
+      raw['mode'] is String ? raw['mode'] as String : null,
+    );
+    // All is equivalent to multi with every deck enabled.
+    if (mode == StudyScopeMode.all) {
+      return StudyScope.initial;
+    }
+    final disabled = raw['disabledDeckIds'];
+    final active = raw['activeDeckId'];
     return StudyScope(
       mode: mode,
-      disabledDeckIds: disabled,
-      activeDeckId: active,
+      disabledDeckIds: disabled is List
+          ? disabled.whereType<num>().map((id) => id.toInt()).toSet()
+          : <int>{},
+      activeDeckId: active is num ? active.toInt() : null,
     );
   }
 
-  Future<void> setMode(StudyScopeMode mode) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kMode, mode.storageKey);
-  }
+  Map<String, dynamic> _encodeScope(StudyScope scope) => {
+        'mode': scope.mode.storageKey,
+        'disabledDeckIds': scope.disabledDeckIds.toList(),
+        'activeDeckId': scope.activeDeckId,
+      };
 
-  Future<void> setDeckEnabled(int deckId, bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    final current = await load();
-    final next = Set<int>.from(current.disabledDeckIds);
-    if (enabled) {
-      next.remove(deckId);
-    } else {
-      next.add(deckId);
-    }
-    await prefs.setString(_kDisabledDeckIds, jsonEncode(next.toList()));
-  }
-
-  Future<void> setActiveDeck(int? deckId) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (deckId == null) {
-      await prefs.remove(_kActiveDeckId);
-    } else {
-      await prefs.setInt(_kActiveDeckId, deckId);
+  Future<void> _writeScopes(
+    SharedPreferences prefs,
+    Map<String, dynamic> scopes,
+  ) async {
+    if (!await prefs.setString(_kScopes, jsonEncode(scopes))) {
+      throw StateError('Could not save study scope');
     }
   }
 
-  Future<void> enableAll() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kDisabledDeckIds, jsonEncode(<int>[]));
+  Future<StudyScope> load() async {
+    return await _withScopes<StudyScope>(
+          (prefs, scopes, key) async => _decodeScope(scopes[key]),
+        ) ??
+        StudyScope.initial;
   }
 
-  Future<void> disableAll(Iterable<int> allDeckIds) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _kDisabledDeckIds,
-      jsonEncode(allDeckIds.toList()),
-    );
+  /// The scope of [app], the key of an installation; null if another one is
+  /// in use now.
+  Future<StudyScope?> loadFor(String app) => _withScopes<StudyScope?>(
+        (prefs, scopes, key) async =>
+            key == app ? _decodeScope(scopes[key]) : null,
+      );
+
+  /// Changes the scope of [app], the key of the installation whose decks the
+  /// user saw while choosing. Returns false, and saves nothing, if another one
+  /// is in use now.
+  Future<bool> _update(
+    String app,
+    StudyScope Function(StudyScope) change,
+  ) async {
+    final saved = await _withScopes<bool>((prefs, scopes, key) async {
+      if (key != app) {
+        return false;
+      }
+      final current = _decodeScope(scopes[key]);
+      scopes[key] = _encodeScope(change(current));
+      await _writeScopes(prefs, scopes);
+      return true;
+    });
+    if (saved == null) {
+      throw StateError('No verified flashcard app');
+    }
+    return saved;
   }
 
-  Future<void> setDisabledDeckIds(Set<int> ids) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kDisabledDeckIds, jsonEncode(ids.toList()));
-  }
+  Future<bool> setMode(StudyScopeMode mode, {required String app}) =>
+      _update(app, (current) => current.copyWith(mode: mode));
+
+  Future<bool> setDeckEnabled(
+    int deckId,
+    bool enabled, {
+    required String app,
+  }) =>
+      _update(app, (current) {
+        final next = Set<int>.from(current.disabledDeckIds);
+        if (enabled) {
+          next.remove(deckId);
+        } else {
+          next.add(deckId);
+        }
+        return current.copyWith(disabledDeckIds: next);
+      });
+
+  Future<bool> setActiveDeck(int? deckId, {required String app}) => _update(
+        app,
+        (current) => current.copyWith(
+          activeDeckId: deckId,
+          clearActiveDeckId: deckId == null,
+        ),
+      );
+
+  Future<bool> enableAll({required String app}) =>
+      setDisabledDeckIds(<int>{}, app: app);
+
+  Future<bool> disableAll(Iterable<int> allDeckIds, {required String app}) =>
+      setDisabledDeckIds(allDeckIds.toSet(), app: app);
+
+  Future<bool> setDisabledDeckIds(Set<int> ids, {required String app}) =>
+      _update(app, (current) => current.copyWith(disabledDeckIds: ids));
 }

@@ -26,7 +26,7 @@ class DecksScreen extends ConsumerWidget {
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh from AnkiDroid',
             onPressed: () {
-              ref.invalidate(ankiDroidDecksProvider);
+              ref.invalidate(flashcardAppDecksProvider);
               ref.invalidate(studyCountsProvider);
             },
           ),

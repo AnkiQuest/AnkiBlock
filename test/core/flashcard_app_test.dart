@@ -65,6 +65,16 @@ void main() {
       expect(s.canChoose, isTrue);
     });
 
+    test('ready names the installation in use', () {
+      final s = FlashcardAppState.fromMap({
+        ..._wire('ready', app: {'key': 'ANKIQUEST', 'label': 'AnkiQuest'}),
+        'installation': 'ANKIQUEST@5',
+      });
+
+      expect(s.installation, 'ANKIQUEST@5');
+      expect(FlashcardAppState.none.installation, isNull);
+    });
+
     test('a single ready app offers no choice', () {
       final s = FlashcardAppState.fromMap(_wire(
         'ready',
