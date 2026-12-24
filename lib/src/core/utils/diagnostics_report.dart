@@ -5,6 +5,7 @@ import '../database/database.dart';
 import '../di/providers.dart';
 import '../services/ankidroid_service.dart';
 import '../services/permission_service.dart';
+import '../services/scoped_decks.dart';
 import '../services/study_scope_service.dart';
 import '../utils/study_day.dart';
 
@@ -54,17 +55,21 @@ Future<DiagnosticsInputs> gatherDiagnosticsInputs(WidgetRef ref) async {
   final blocked = await db.watchAllBlockedApps().first;
   final activeBlocked =
       blocked.where((a) => a.isBlocked).length;
-  final scope = await ref.read(studyScopeServiceProvider).load();
+  final scopes = ref.read(studyScopeServiceProvider);
+  var scope = await scopes.load();
   final ankiStatus = await ref.read(ankiDroidServiceProvider).getStatus();
   AnkiDroidCounts counts = AnkiDroidCounts.zero;
   int deckCount = 0;
   int scopedDeckCount = 0;
   if (ankiStatus.isReady) {
-    final decks = await ref.read(ankiDroidServiceProvider).listDecks();
-    deckCount = decks.length;
-    final scopedIds = scope.filterDeckIds(decks.map((d) => d.id));
-    scopedDeckCount = scopedIds.length;
-    counts = await ref.read(ankiDroidServiceProvider).getCountsForScope(scope);
+    final scoped =
+        await readScopedDecks(ref.read(ankiDroidServiceProvider), scopes);
+    if (scoped != null) {
+      scope = scoped.scope;
+      deckCount = scoped.decks.length;
+      scopedDeckCount = scoped.deckIds.length;
+      counts = scoped.counts;
+    }
   }
   final todayStats = await db.getDailyStat(studyDayKey());
   final prefs = await SharedPreferences.getInstance();

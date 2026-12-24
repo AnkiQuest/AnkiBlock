@@ -186,8 +186,7 @@ class MainActivity : FlutterActivity() {
                     @Suppress("UNCHECKED_CAST")
                     val deckIds = (call.argument<List<*>>("deckIds") ?: emptyList<Any?>())
                         .mapNotNull { (it as? Number)?.toLong() }
-                    AppMonitorService.setStudyScope(this, flashcardApp(call), deckIds)
-                    result.success(true)
+                    result.success(AppMonitorService.setStudyScope(this, call.argument("app"), deckIds))
                 }
                 "getDailyGoalState" -> {
                     result.success(AppMonitorService.getDailyGoalState(this))
@@ -205,7 +204,7 @@ class MainActivity : FlutterActivity() {
                         .mapNotNull { (it as? Number)?.toLong() }
                     val session = AppMonitorService.startDelegatedSession(
                         this,
-                        flashcardApp(call),
+                        call.argument("app"),
                         pkg,
                         appName,
                         deckId,
@@ -375,7 +374,7 @@ class MainActivity : FlutterActivity() {
                     "isInstalled" -> result.success(api.isInstalled())
                     "hasPermission" -> result.success(api.hasPermission())
                     "requestPermission" -> api.requestPermission(result)
-                    "getFlashcardApp" -> result.success(api.appState().toWire(api::label))
+                    "getFlashcardApp" -> result.success(api.appState().toWire(api::label, api.installation()))
                     "chooseFlashcardApp", "installFlashcardApp" -> {
                         val app = flashcardApp(call)
                         if (app == null) {
@@ -395,13 +394,13 @@ class MainActivity : FlutterActivity() {
                             result.error("BAD_ARGS", "deckId is required", null)
                             return@setMethodCallHandler
                         }
-                        result.success(api.openReviewer(deckId))
+                        result.success(api.openReviewer(deckId, call.argument("app")))
                     }
                     "listDecks" -> {
                         Thread {
                             try {
                                 val listing = api.listDecks()
-                                val wire = mapOf("app" to listing.app.name, "decks" to listing.decks)
+                                val wire = mapOf("app" to listing.source.key, "decks" to listing.decks)
                                 runOnUiThread { result.success(wire) }
                             } catch (e: AnkiDroidUnavailableException) {
                                 runOnUiThread {

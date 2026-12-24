@@ -93,6 +93,11 @@ Future<void> syncStudyScopeToNative(WidgetRef ref) async {
     final scope = app == null
         ? null
         : await ref.read(studyScopeServiceProvider).loadFor(app);
+    if (app != null && scope == null) {
+      // Another installation is in use by now: these decks say nothing about
+      // its scope. The next sync, with its own decks, sets it.
+      return;
+    }
     final ids = scope?.filterDeckIds(decks.map((d) => d.id)) ?? const <int>[];
     await apps.syncStudyScope(app: app, deckIds: ids);
   } catch (_) {

@@ -4,9 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../di/providers.dart';
 import '../utils/blocking_goal.dart';
-import '../utils/deck_scope_format.dart';
 import '../utils/study_day.dart';
 import '../widgets/settings_protection_dialog.dart';
+import 'scoped_decks.dart';
 import 'settings_password_service.dart';
 import 'study_launcher.dart';
 
@@ -108,9 +108,11 @@ class SettingsProtectionService {
     final status = await _ref.read(ankiDroidStatusProvider.future);
     if (!status.isReady) return true;
 
-    final scope = await _ref.read(studyScopeProvider.future);
-    final decks = await _ref.read(ankiDroidDecksProvider.future);
-    if (decks.isEmpty || !hasDecksInScope(scope, decks)) return true;
+    final scoped = await readScopedDecks(
+      _ref.read(ankiDroidServiceProvider),
+      _ref.read(studyScopeServiceProvider),
+    );
+    if (scoped == null || scoped.deckIds.isEmpty) return true;
 
     final mode = StudyMode.fromStorage(rule?.studyMode);
     final day = studyDayKey();

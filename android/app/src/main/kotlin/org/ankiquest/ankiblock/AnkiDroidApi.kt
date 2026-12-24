@@ -193,10 +193,15 @@ class AnkiDroidApi(private val context: Context) : CardSource {
         false
     }
 
-    fun openReviewer(deckId: Long): Boolean {
+    /** Opens [deckId]. Returns false if [app], the key of the installation it is from, isn't the one in use. */
+    fun openReviewer(deckId: Long, app: String?): Boolean {
+        val source = installation()
+        if (source == null || source.key != app) {
+            return false
+        }
         val intent = Intent().apply {
             // AnkiQuest keeps AnkiDroid's class names under its own package.
-            setClassName(packageName(), REVIEWER_CLASS)
+            setClassName(source.app.packageName, REVIEWER_CLASS)
             action = Intent.ACTION_VIEW
             putExtra("deckId", deckId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -431,12 +436,17 @@ class AnkiDroidApi(private val context: Context) : CardSource {
         return if (idx >= 0) cursor.getInt(idx) else 0
     }
 
-    /** Decks in method channel form, and the app they were read from. */
-    data class DeckListing(val app: FlashcardApp, val decks: List<Map<String, Any?>>)
+    /** Decks in method channel form, and the installation they were read from. */
+    data class DeckListing(val source: Installation, val decks: List<Map<String, Any?>>)
 
+    /** Fails if the app changes while its decks are read. */
     fun listDecks(): DeckListing {
         requirePermissionOrThrow()
-        val app = current() ?: throw AnkiDroidUnavailableException("No flashcard app is available")
+        return readFromOneInstallation(::installation) { DeckListing(it, readDecks(it.app)) }
+            ?: throw AnkiDroidUnavailableException("No flashcard app is available")
+    }
+
+    private fun readDecks(app: FlashcardApp): List<Map<String, Any?>> {
         val cr = context.contentResolver
         val out = mutableListOf<Map<String, Any?>>()
         cr.query(decksUri(app), null, null, null, null)?.use { c ->
@@ -459,7 +469,7 @@ class AnkiDroidApi(private val context: Context) : CardSource {
                 )
             }
         }
-        return DeckListing(app, out)
+        return out
     }
 
     private fun parseDeckCounts(raw: String?): Triple<Int, Int, Int> {

@@ -393,7 +393,7 @@ class GateOverlayManager(
             }
             val result = AppMonitorService.startDelegatedSession(
                 service,
-                source?.app,
+                source?.key,
                 pkg,
                 appName,
                 launchDeck,
@@ -413,7 +413,9 @@ class GateOverlayManager(
                 }
                 // Guard against the blocked app re-gating before AnkiDroid fronts.
                 service.noteStudyLaunch(pkg)
-                ankiApi.openReviewer(launchDeck)
+                if (!ankiApi.openReviewer(launchDeck, source?.key)) {
+                    openAnkiBlock()
+                }
             }
         }
     }

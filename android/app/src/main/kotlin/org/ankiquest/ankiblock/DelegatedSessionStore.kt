@@ -25,7 +25,23 @@ class DelegatedSessionStore(private val prefs: SharedPreferences) {
             get() = (seeded + reviewed).coerceAtMost(target)
     }
 
-    fun saveScope(source: Installation?, deckIds: List<Long>) {
+    /**
+     * Saves [deckIds], listed from the installation with the key [listedFrom]. Returns false and keeps the
+     * saved scope if that isn't [source], the one in use now. A null [listedFrom] clears the scope.
+     */
+    fun saveScope(source: Installation?, listedFrom: String?, deckIds: List<Long>): Boolean {
+        if (listedFrom == null) {
+            saveScope(null, emptyList())
+            return true
+        }
+        if (source?.key != listedFrom) {
+            return false
+        }
+        saveScope(source, deckIds)
+        return true
+    }
+
+    private fun saveScope(source: Installation?, deckIds: List<Long>) {
         prefs.edit()
             .putString(KEY_SCOPE_APP, source?.key)
             .putString(AppMonitorService.KEY_SCOPE_DECK_IDS, deckIds.joinToString(","))

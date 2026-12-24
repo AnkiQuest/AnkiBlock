@@ -47,6 +47,19 @@ data class Installation(val app: FlashcardApp, val firstInstalledMs: Long) {
     val key: String get() = "${app.name}@$firstInstalledMs"
 }
 
+/** The app changed while it was read, so the result could be from either one. */
+class InstallationChangedException : RuntimeException("The flashcard app changed while it was read")
+
+/** [read] from the app in use, null if there is none; fails if [current] is another one by the end. */
+fun <T> readFromOneInstallation(current: () -> Installation?, read: (Installation) -> T): T? {
+    val source = current() ?: return null
+    val result = read(source)
+    if (current() != source) {
+        throw InstallationChangedException()
+    }
+    return result
+}
+
 /** How AnkiBlock knows an app's signing key. */
 sealed interface SigningKey {
     /** Release key built into AnkiBlock. */

@@ -130,7 +130,7 @@ Future<StudySessionStart> startScopedStudySession({
     packageName: kPracticeStudyPackage,
   );
 
-  final opened = await anki.openAnkiDroidReviewer(launchDeckId);
+  final opened = await anki.openAnkiDroidReviewer(launchDeckId, app: app);
   return StudySessionStart(
     openedAnki: opened,
     seeded: result.seeded,

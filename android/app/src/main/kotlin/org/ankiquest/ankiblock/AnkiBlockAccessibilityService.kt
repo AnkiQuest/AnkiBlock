@@ -609,7 +609,7 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (scoped.isNotEmpty()) return scoped
         return try {
             val listing = api.listDecks()
-            if (listing.app != source.app) return emptyList()
+            if (listing.source != source) return emptyList()
             listing.decks.mapNotNull { (it["id"] as? Number)?.toLong() }
         } catch (e: Exception) {
             Log.w(TAG, "passive deck fallback failed", e)
@@ -661,10 +661,12 @@ class AnkiBlockAccessibilityService : AccessibilityService() {
         if (mode == AppMonitorService.STUDY_MODE_DUE_CARDS) {
             val api = ankiApi ?: return false
             if (!api.hasPermission()) return false
-            val deckIds = DelegatedSessionStore(prefs).scopeDeckIds(api.installation())
+            val source = api.installation()
+            val deckIds = DelegatedSessionStore(prefs).scopeDeckIds(source)
             if (deckIds.isEmpty()) return false
             return try {
-                aggregateDeckObligationDue(api, deckIds) <= 0
+                // Another app's decks under the same IDs don't show that this one's are done.
+                aggregateDeckObligationDue(api, deckIds) <= 0 && api.installation() == source
             } catch (e: Exception) {
                 Log.w(TAG, "due-goal check failed", e)
                 false

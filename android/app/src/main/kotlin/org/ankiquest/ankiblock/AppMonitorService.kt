@@ -262,11 +262,10 @@ object AppMonitorService {
         editor.apply()
     }
 
-    /** [app] is the one [deckIds] come from. If another one is in use by now, the scope belongs to none. */
-    fun setStudyScope(context: Context, app: FlashcardApp?, deckIds: List<Long>) {
+    /** [app] is the key of the installation [deckIds] come from. Returns false if another one is in use by now. */
+    fun setStudyScope(context: Context, app: String?, deckIds: List<Long>): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val source = AnkiDroidApi(context).installation()?.takeIf { it.app == app }
-        DelegatedSessionStore(prefs).saveScope(source, deckIds)
+        return DelegatedSessionStore(prefs).saveScope(AnkiDroidApi(context).installation(), app, deckIds)
     }
 
     fun getDailyGoalState(context: Context): Map<String, Any> {
@@ -402,14 +401,14 @@ object AppMonitorService {
      * Starts a delegated study session, or immediately unlocks when a recent
      * study bout already meets [target] (gate packages only).
      *
-     * [app] is the one [deckIds] come from. Nothing starts if another app is
-     * in use by now, or if the session cannot be saved.
+     * [app] is the key of the installation [deckIds] come from. Nothing starts
+     * or unlocks if another one is in use by now, nor if the session cannot be saved.
      *
      * @return map with `started` (Boolean), `unlocked` (Boolean), `seeded` (Int), `target` (Int)
      */
     fun startDelegatedSession(
         context: Context,
-        app: FlashcardApp?,
+        app: String?,
         packageName: String,
         appName: String,
         deckId: Long,
@@ -419,8 +418,14 @@ object AppMonitorService {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val safeTarget = target.coerceAtLeast(1)
         val isPractice = packageName == PRACTICE_PACKAGE
-        val bout = peekStudyBoutCount(prefs)
+        val notStarted = mapOf("started" to false, "unlocked" to false, "seeded" to 0, "target" to safeTarget)
+        val source = AnkiDroidApi(context).installation()
+        if (source == null || source.key != app) {
+            Log.w(TAG, "delegated start refused: the installation its decks come from is not in use")
+            return notStarted
+        }
 
+        val bout = peekStudyBoutCount(prefs)
         if (!isPractice && bout >= safeTarget) {
             tryUnlockFromRecentBout(context, packageName, appName, safeTarget)
             return mapOf(
@@ -435,13 +440,6 @@ object AppMonitorService {
 
         val store = DelegatedSessionStore(prefs)
         val wanted = DelegatedSessionStore.Session(packageName, appName, deckId, deckIds, safeTarget, seed)
-        val notStarted = mapOf("started" to false, "unlocked" to false, "seeded" to 0, "target" to safeTarget)
-        val source = AnkiDroidApi(context).installation()
-        if (source == null || app != source.app) {
-            Log.w(TAG, "delegated start refused: its flashcard app is not in use")
-            return notStarted
-        }
-
         val existing = if (isPractice) null else store.resumable(source, wanted)
         if (existing != null) {
             Log.i(TAG, "delegated resume pkg=$packageName completed=${existing.completed}/$safeTarget")

@@ -85,7 +85,9 @@ class StudyScope {
   }
 }
 
-/// Persists one [StudyScope] per verified flashcard app.
+/// Persists one [StudyScope] per installation of a verified flashcard app
+/// ([FlashcardAppState.installation]). Removing the app and installing it
+/// again makes another one: its decks may be others under the same IDs.
 class StudyScopeService {
   static const _kScopes = 'ankidroid_scopes';
   static const _kMode = 'ankidroid_scope_mode';
@@ -97,7 +99,7 @@ class StudyScopeService {
 
   StudyScopeService(this._currentApp);
 
-  /// Capture the selected app once for each operation and serialize storage
+  /// Capture the installation in use once for each operation and serialize storage
   /// updates so concurrent operations cannot overwrite the other app's scope.
   Future<T?> _withScopes<T>(
     Future<T> Function(
@@ -107,8 +109,8 @@ class StudyScopeService {
     ) operation,
   ) async {
     final state = await _currentApp();
-    final app = state.app;
-    if (state.phase != FlashcardAppPhase.ready || app == null) {
+    final key = state.installation;
+    if (state.phase != FlashcardAppPhase.ready || key == null) {
       return null;
     }
 
@@ -118,8 +120,8 @@ class StudyScopeService {
     try {
       await previous;
       final prefs = await SharedPreferences.getInstance();
-      final scopes = await _readScopes(prefs, app.key);
-      return await operation(prefs, scopes, app.key);
+      final scopes = await _readScopes(prefs, key);
+      return await operation(prefs, scopes, key);
     } finally {
       done.complete();
     }
@@ -127,7 +129,7 @@ class StudyScopeService {
 
   Future<Map<String, dynamic>> _readScopes(
     SharedPreferences prefs,
-    String appKey,
+    String installation,
   ) async {
     final raw = prefs.getString(_kScopes);
     if (raw != null) {
@@ -138,15 +140,15 @@ class StudyScopeService {
       }
     }
 
-    // Migrate the unbound settings once, to the verified app in use. The
-    // other app starts with the default scope. Persist before removing the
+    // Migrate the unbound settings once, to the installation in use. Any
+    // other one starts with the default scope. Persist before removing the
     // old fields, so a failed migration cannot lose them.
     final legacy = _decodeScope({
       'mode': prefs.getString(_kMode),
       'activeDeckId': prefs.getInt(_kActiveDeckId),
       'disabledDeckIds': _decodeList(prefs.getString(_kDisabledDeckIds)),
     });
-    final scopes = <String, dynamic>{appKey: _encodeScope(legacy)};
+    final scopes = <String, dynamic>{installation: _encodeScope(legacy)};
     await _writeScopes(prefs, scopes);
     await prefs.remove(_kMode);
     await prefs.remove(_kDisabledDeckIds);
@@ -206,14 +208,16 @@ class StudyScopeService {
         StudyScope.initial;
   }
 
-  /// The scope of [app], or null if another app is in use now.
+  /// The scope of [app], the key of an installation; null if another one is
+  /// in use now.
   Future<StudyScope?> loadFor(String app) => _withScopes<StudyScope?>(
         (prefs, scopes, key) async =>
             key == app ? _decodeScope(scopes[key]) : null,
       );
 
-  /// Changes the scope of [app], the key of the app the user saw while
-  /// choosing. Returns false, and saves nothing, if another app is in use now.
+  /// Changes the scope of [app], the key of the installation whose decks the
+  /// user saw while choosing. Returns false, and saves nothing, if another one
+  /// is in use now.
   Future<bool> _update(
     String app,
     StudyScope Function(StudyScope) change,

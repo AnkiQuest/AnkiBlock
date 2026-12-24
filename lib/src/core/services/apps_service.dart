@@ -355,7 +355,8 @@ class AppsService {
     });
   }
 
-  /// [app] is the key of the flashcard app [deckIds] come from.
+  /// [app] is the key of the installation [deckIds] come from. The native side
+  /// keeps its scope if another one is in use now; null clears it.
   Future<void> syncStudyScope({
     required String? app,
     required List<int> deckIds,
@@ -386,8 +387,8 @@ class AppsService {
 
   /// Starts a practice session tracked natively while the user reviews in
   /// AnkiDroid. Progress is counted from schedule card keys / reps only.
-  /// [app] is the key of the flashcard app [deckIds] come from. Returns null
-  /// if no session started, as when another app is in use now.
+  /// [app] is the key of the installation [deckIds] come from. Returns null
+  /// if no session started, as when another one is in use now.
   Future<DelegatedSessionStartResult?> startDelegatedSession({
     required String app,
     required String packageName,

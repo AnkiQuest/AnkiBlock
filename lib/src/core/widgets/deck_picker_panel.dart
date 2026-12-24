@@ -484,7 +484,11 @@ class _BulkActionsHeader extends ConsumerWidget {
                       .map((d) => d.id)
                       .toSet();
                   // Shrinking when disabling currently-enabled decks.
-                  final scope = await ref.read(studyScopeProvider.future);
+                  final scope = await svc.loadFor(app);
+                  if (scope == null) {
+                    await onSaved(Future.value(false));
+                    return;
+                  }
                   final currentlyEnabled = decks
                       .where((d) => !scope.disabledDeckIds.contains(d.id))
                       .map((d) => d.id)

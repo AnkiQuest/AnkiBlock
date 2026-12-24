@@ -7,6 +7,7 @@ import '../database/database.dart';
 import '../services/ankidroid_service.dart';
 import '../services/apps_service.dart';
 import '../services/permission_service.dart';
+import '../services/scoped_decks.dart';
 import '../services/study_scope_service.dart';
 import '../services/support_prompt_service.dart';
 import '../utils/study_day.dart';
@@ -152,8 +153,13 @@ final studyScopeProvider = FutureProvider<StudyScope>((ref) async {
 final studyCountsProvider = FutureProvider<AnkiDroidCounts>((ref) async {
   final status = await ref.watch(ankiDroidStatusProvider.future);
   if (!status.isReady) return AnkiDroidCounts.zero;
-  final scope = await ref.watch(studyScopeProvider.future);
-  return ref.watch(ankiDroidServiceProvider).getCountsForScope(scope);
+  final anki = ref.watch(ankiDroidServiceProvider);
+  final scopes = ref.watch(studyScopeServiceProvider);
+  // Only to count again after a change. The scope to apply is read with the
+  // decks: this one may be from the app used before.
+  await ref.watch(studyScopeProvider.future);
+  final scoped = await readScopedDecks(anki, scopes);
+  return scoped?.counts ?? AnkiDroidCounts.zero;
 });
 
 // AnkiBlock-specific (blocker) data -----------------------------------------

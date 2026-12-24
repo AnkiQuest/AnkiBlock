@@ -115,8 +115,29 @@ class DelegatedSessionStoreTest {
     }
 
     @Test
+    fun `decks listed before a switch or reinstall do not replace the scope`() {
+        val again = ANKIQUEST.copy(firstInstalledMs = 3)
+        assertTrue(store().saveScope(again, again.key, listOf(7)))
+
+        assertFalse(store().saveScope(again, ANKIQUEST.key, listOf(2)))
+        assertFalse(store().saveScope(again, ANKIDROID.key, listOf(2)))
+        assertFalse(store().saveScope(null, ANKIQUEST.key, listOf(2)))
+
+        assertEquals(listOf(7L), store().scopeDeckIds(again))
+    }
+
+    @Test
+    fun `without an app the scope is cleared`() {
+        store().saveScope(ANKIDROID, ANKIDROID.key, listOf(2, 7))
+
+        assertTrue(store().saveScope(ANKIDROID, null, listOf(2)))
+
+        assertEquals(emptyList<Long>(), store().scopeDeckIds(ANKIDROID))
+    }
+
+    @Test
     fun `the scope is empty for another app or installation`() {
-        store().saveScope(ANKIDROID, listOf(2, 7))
+        assertTrue(store().saveScope(ANKIDROID, ANKIDROID.key, listOf(2, 7)))
 
         assertEquals(listOf(2L, 7L), store().scopeDeckIds(ANKIDROID))
         assertEquals(emptyList<Long>(), store().scopeDeckIds(ANKIQUEST))
